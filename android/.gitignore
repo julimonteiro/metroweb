@@ -1,0 +1,7 @@
+local.properties
+build/
+.gradle/
+*.log
+
+# the repo root ignores "metroweb" (the Go binary), which would also hide this package
+!app/src/main/java/dev/jcmonteiro/metroweb/

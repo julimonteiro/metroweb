@@ -1,0 +1,28 @@
+apply plugin: 'com.android.application'
+
+// Your server's host name stays out of git: set metroweb.host=music.example.com in local.properties.
+def local = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.exists()) localFile.withInputStream { local.load(it) }
+def serverHost = local.getProperty('metroweb.host', 'music.example.com')
+
+android {
+    namespace 'dev.jcmonteiro.metroweb'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'dev.jcmonteiro.metroweb'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '1.1'
+        buildConfigField 'String', 'SERVER_HOST', "\"${serverHost}\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

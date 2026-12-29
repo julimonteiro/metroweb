@@ -242,8 +242,14 @@ type streamCache struct {
 var cache = streamCache{m: map[string]Stream{}}
 
 // ResolveStream returns a direct audio URL. pref is "opus" or "aac".
+// one resolve per song at a time: a click while the prefetch is still running waits for it
+var resolveLocks sync.Map // id|pref -> *sync.Mutex
+
 func ResolveStream(ctx context.Context, id, pref string) (Stream, error) {
 	key := id + "|" + pref
+	mu, _ := resolveLocks.LoadOrStore(key, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
 	cache.mu.Lock()
 	if s, ok := cache.m[key]; ok && time.Until(s.Expires) > 10*time.Minute {
 		cache.mu.Unlock()
@@ -257,6 +263,13 @@ func ResolveStream(ctx context.Context, id, pref string) (Stream, error) {
 		cache.m[key] = s
 		cache.mu.Unlock()
 		return s
+	}
+	// The visionOS client is tried first: its links play at once. The others only
+	// become valid after a server-imposed wait of several seconds.
+	if s, err := resolveFast(ctx, id, pref); err == nil {
+		return remember(s), nil
+	} else {
+		errs = append(errs, err.Error())
 	}
 	// yt-dlp first: with its PO-token plugin it returns URLs that stream the whole
 	// file, while the bare innertube clients get 403 after ~1 MB.
@@ -318,7 +331,56 @@ func resolveWith(ctx context.Context, c clientCfg, id, pref string) (Stream, err
 	return Stream{URL: best.url, Mime: strings.Split(best.mime, ";")[0], UserAgent: c.UserAgent, Expires: expiry(best.url), Source: c.Name}, nil
 }
 
-func resolveYtDlp(ctx context.Context, id, pref string) (Stream, error) {
+const (
+	fastClient   = "youtube:player_client=visionos"
+	fastAttempts = 3 // roughly one link in five comes back rejected; a new one usually works
+)
+
+// ytdlpResolve and probeStream are variables so tests can replace them.
+var (
+	ytdlpResolve = resolveYtDlp
+	probeStream  = probeURL
+)
+
+func resolveFast(ctx context.Context, id, pref string) (Stream, error) {
+	var last error
+	for i := 0; i < fastAttempts; i++ {
+		s, err := ytdlpResolve(ctx, id, pref, "--extractor-args", fastClient)
+		if err != nil {
+			return Stream{}, err // not a matter of luck: let the other clients try
+		}
+		if last = probeStream(ctx, s); last == nil {
+			return s, nil
+		}
+	}
+	return Stream{}, fmt.Errorf("fast client: %w", last)
+}
+
+// probeURL checks that a resolved link really serves audio (a two byte request).
+func probeURL(ctx context.Context, s Stream) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", s.URL, nil)
+	if err != nil {
+		return err
+	}
+	for k, v := range s.Headers {
+		req.Header.Set(k, v)
+	}
+	req.Header.Set("User-Agent", s.UserAgent)
+	req.Header.Set("Range", "bytes=0-1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("link rejected: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func resolveYtDlp(ctx context.Context, id, pref string, extra ...string) (Stream, error) {
 	if _, err := exec.LookPath("yt-dlp"); err != nil && ytdlpDir == "" {
 		return Stream{}, errors.New("yt-dlp: not installed")
 	}
@@ -328,8 +390,8 @@ func resolveYtDlp(ctx context.Context, id, pref string) (Stream, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	out, err := ytdlpCommand(ctx, "--ignore-config", "-f", format, "-j", "--no-warnings", "--no-playlist",
-		"https://music.youtube.com/watch?v="+id).Output()
+	args := append([]string{"--ignore-config", "-f", format, "-j", "--no-warnings", "--no-playlist"}, extra...)
+	out, err := ytdlpCommand(ctx, append(args, "https://music.youtube.com/watch?v="+id)...).Output()
 	if err != nil {
 		return Stream{}, fmt.Errorf("yt-dlp: %v", err)
 	}

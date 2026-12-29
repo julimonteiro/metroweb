@@ -99,7 +99,7 @@
       try { const r = await cached(`/api/search?q=${encodeURIComponent(q)}&type=all`, 2 * 60 * 1000); if (my !== seq) return; remote = r.map(x => x.type === 'song' ? T(x) : x).map((x, i) => (r[i].type === 'song' ? { ...x, type: 'song' } : x)); }
       catch { if (my !== seq) return; remote = []; }
       searching = false; if (root) refresh();
-    }, 260);
+    }, 180);
     refresh();
   }
 

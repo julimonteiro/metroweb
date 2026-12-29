@@ -373,7 +373,7 @@ async function viewSearch(c) {
     h += `<div class="res-grid"><div class="res-main">${left}</div><div class="res-side">${right}</div></div>`;
     return h;
   }
-  inp.addEventListener('input', () => { q = inp.value; $('#qClear').hidden = !q; clearTimeout(deb); deb = setTimeout(run, q.trim().length > 1 ? 380 : 0); });
+  inp.addEventListener('input', () => { q = inp.value; $('#qClear').hidden = !q; clearTimeout(deb); deb = setTimeout(run, q.trim().length > 1 ? 220 : 0); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(deb); q = inp.value; run(); inp.blur(); } });
   $('#qClear').onclick = e => { e.preventDefault(); inp.value = q = ''; $('#qClear').hidden = true; run(); inp.focus(); };
   $('#view').onclick = e => {
@@ -1228,8 +1228,7 @@ function playAt(i) {
 const streamURL = (t, extra = '') => `/api/stream/${t.id}?fmt=${fmt}&t=${encodeURIComponent(t.title || '')}&a=${encodeURIComponent(t.artist || '')}${extra}`;
 // warm up the next song so it starts without a gap
 function prefetchNext() {
-  const n = queue[idx + 1]; if (!n) return;
-  fetch(`/api/prefetch/${n.id}?fmt=${fmt}&t=${encodeURIComponent(n.title || '')}&a=${encodeURIComponent(n.artist || '')}`).catch(() => {});
+  queue.slice(idx + 1, idx + 3).forEach(n => fetch(`/api/prefetch/${n.id}?fmt=${fmt}&t=${encodeURIComponent(n.title || '')}&a=${encodeURIComponent(n.artist || '')}`).catch(() => {}));
 }
 function playList(items, i, keepOrder) {
   if (shuffle && !keepOrder && items.length > 1) return playShuffled(items, items[i]);

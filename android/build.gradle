@@ -1,0 +1,9 @@
+// classpath form rather than the plugins block: it needs only the AGP artifact, not the plugin marker
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.9.1' }
+    // newer patch versions than AGP asks for, already in the local cache, so --offline builds work
+    configurations.classpath.resolutionStrategy {
+        force 'com.google.code.gson:gson:2.11.0', 'com.google.errorprone:error_prone_annotations:2.27.0'
+    }
+}

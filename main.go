@@ -121,7 +121,7 @@ func handleStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if _, bad := directFails.Load(id + "|" + pref); bad || directBroken() || (streamCacheDir != "" && cachedFile(id, pref) != "") {
+	if _, bad := directFails.Load(id + "|" + pref); bad || (streamCacheDir != "" && cachedFile(id, pref) != "") {
 		serveFromCache(w, r, id, pref)
 		return
 	}

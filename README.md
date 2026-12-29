@@ -210,6 +210,10 @@ The layout grows with the screen and adds desktop-only tools:
 - **Small things:** the seek bar shows the time under the pointer, the mouse wheel changes the volume, the page remembers where you were scrolled when you go back, and arrow keys move between songs.
 - **Install as an app** (Settings, or the palette) and **pop out the mini player** into a small always-on-top window (Chrome/Edge; the button is in the bottom bar).
 
+## Android app
+
+`android/` is a small native shell around the web app: the page runs in a WebView that stays alive in a media foreground service, so music keeps playing with the screen off, with notification, lock-screen and headset controls (`web/native.js` is the bridge). Put your server in `android/local.properties` (`metroweb.host=music.example.com`, plus `sdk.dir=...`), then run `./gradlew assembleDebug` inside `android/` (JDK 17, Android SDK 34). The APK lands in `android/app/build/outputs/apk/debug/`. HTTPS only. It has not been tested on a real device yet, and saving the year-in-music poster does not work inside it.
+
 ## Also handy
 
 - **Jump back in** on Home: one tap starts Liked songs (smart shuffled), a mix or a playlist.
