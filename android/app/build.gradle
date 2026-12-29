@@ -4,7 +4,8 @@ apply plugin: 'com.android.application'
 def local = new Properties()
 def localFile = rootProject.file('local.properties')
 if (localFile.exists()) localFile.withInputStream { local.load(it) }
-def serverHost = local.getProperty('metroweb.host', 'music.example.com')
+// A published APK carries no address (-PnoHost): the app asks for it on first launch.
+def serverHost = project.hasProperty('noHost') ? '' : local.getProperty('metroweb.host', '')
 
 android {
     namespace 'dev.jcmonteiro.metroweb'
@@ -14,8 +15,8 @@ android {
         applicationId 'dev.jcmonteiro.metroweb'
         minSdk 26
         targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
         buildConfigField 'String', 'SERVER_HOST', "\"${serverHost}\""
     }
 

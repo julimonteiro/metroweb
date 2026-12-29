@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -81,5 +82,32 @@ func TestBuildMixes(t *testing.T) {
 	}
 	if got := buildMixes(nil, nil, nil, 0, now); len(got) != 0 {
 		t.Fatalf("empty history must give no mixes, got %d", len(got))
+	}
+}
+
+func TestMixesFromLikesAlone(t *testing.T) {
+	now := time.Date(2026, 11, 9, 21, 0, 0, 0, time.UTC)
+	var liked []Track
+	for a := 0; a < 7; a++ { // seven artists, the lower the number the more songs
+		for i := 0; i < 20-a; i++ {
+			liked = append(liked, mkTrack(a*100+i, fmt.Sprintf("Artist %d", a)))
+		}
+	}
+	by := map[string]Mix{}
+	artists := 0
+	for _, m := range buildMixes(nil, liked, nil, 0, now) {
+		by[m.ID] = m
+		if strings.HasPrefix(m.ID, "artist-") {
+			artists++
+		}
+	}
+	if artists != maxArtistMixes {
+		t.Fatalf("artist mixes without any play = %d, want %d", artists, maxArtistMixes)
+	}
+	if _, ok := by["artist-artist-0"]; !ok {
+		t.Fatalf("the most liked artist must have a mix: %v", by)
+	}
+	if len(by["surprise"].Tracks) != mixMax {
+		t.Fatalf("surprise mix = %d songs", len(by["surprise"].Tracks))
 	}
 }

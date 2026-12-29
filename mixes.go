@@ -30,6 +30,9 @@ type songStat struct {
 	last   int64
 }
 
+// maxArtistMixes is how many "<artist> mix" cards Home gets.
+const maxArtistMixes = 5
+
 func (s *StatsStore) Mixes(liked []Track, tzMin int, now time.Time) []Mix {
 	s.mu.Lock()
 	plays := append([]Play(nil), s.plays...)
@@ -170,6 +173,7 @@ func buildMixes(plays []Play, liked []Track, genres map[string]genreEntry, tzMin
 	type art struct {
 		name  string
 		plays int
+		liked int
 		ids   []string
 	}
 	byArtist := map[string]*art{}
@@ -182,11 +186,14 @@ func buildMixes(plays []Play, liked []Track, genres map[string]genreEntry, tzMin
 			byArtist[k] = a
 		}
 		a.plays += stat(id).n
+		if likedSet[id] {
+			a.liked++
+		}
 		a.ids = append(a.ids, id)
 	}
 	var arts []*art
 	for _, a := range byArtist {
-		if a.plays > 0 && a.name != "Unknown artist" {
+		if (a.plays > 0 || a.liked > 0) && a.name != "Unknown artist" {
 			arts = append(arts, a)
 		}
 	}
@@ -194,14 +201,17 @@ func buildMixes(plays []Play, liked []Track, genres map[string]genreEntry, tzMin
 		if arts[i].plays != arts[j].plays {
 			return arts[i].plays > arts[j].plays
 		}
+		if arts[i].liked != arts[j].liked { // a short history: what you liked says who your artists are
+			return arts[i].liked > arts[j].liked
+		}
 		return arts[i].name < arts[j].name
 	})
 	n := 0
 	for _, a := range arts {
-		if n == 3 {
+		if n == maxArtistMixes {
 			break
 		}
-		if len(a.ids) >= mixMin+2 {
+		if len(a.ids) >= mixMin {
 			id := slug(a.name)
 			if id == "" {
 				id = strconv.Itoa(n)
@@ -211,7 +221,18 @@ func buildMixes(plays []Play, liked []Track, genres map[string]genreEntry, tzMin
 		}
 	}
 
-	// 6. Genres of your favourite artists
+	// 6. A surprise: a different handful of your liked songs every day
+	var lk []string
+	for _, id := range all {
+		if likedSet[id] {
+			lk = append(lk, id)
+		}
+	}
+	if len(lk) >= mixMin*3 {
+		add("surprise", "Surprise mix", "A new handful of your likes every day", shuffled(lk))
+	}
+
+	// 7. Genres of your favourite artists
 	gIDs := map[string][]string{}
 	for _, id := range all {
 		if e, ok := genres[strings.ToLower(primaryArtist(meta[id]))]; ok {

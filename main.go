@@ -53,7 +53,7 @@ func main() {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
 	loginPage, _ := fs.ReadFile(static, "login.html")
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	mux.Handle("/", appFiles(static))
 
 	mux.HandleFunc("/api/stream/", handleStream)
 

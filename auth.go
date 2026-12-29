@@ -413,7 +413,7 @@ func (a *Auth) Middleware(next http.Handler) http.Handler {
 			a.handleAccount(w, r)
 		default:
 			if !strings.HasPrefix(r.URL.Path, "/api/") {
-				w.Header().Set("Cache-Control", "no-cache") // always revalidate the app files
+				w.Header().Set("Cache-Control", "private, no-store") // a CDN in front must not keep the app files
 			}
 			next.ServeHTTP(w, r)
 		}

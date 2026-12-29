@@ -28,6 +28,9 @@ svg.i { width: 24px; height: 24px; fill: currentColor; display: block; flex: non
   ::-webkit-scrollbar-thumb { background: var(--highest); border-radius: 12px; border: 3px solid transparent; background-clip: padding-box; }
   ::-webkit-scrollbar-thumb:hover { background: var(--outline); background-clip: padding-box; }
 }
+/* On touch screens a styled scrollbar takes real width (Android WebView) and pushes
+   the page off centre; fingers do not need one. */
+@media (max-width: 899px), (pointer: coarse) { *, .hscroll { scrollbar-width: none; } ::-webkit-scrollbar { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 /* ---------- shell ---------- */
@@ -114,8 +117,9 @@ button.a.link:hover { text-decoration: underline; color: var(--on); }
 .card .img { width: 100%; aspect-ratio: 1; border-radius: 16px; object-fit: cover; background: var(--high); display: block; transition: transform .15s, box-shadow .15s; }
 .card:hover .img { transform: translateY(-3px) scale(1.02); box-shadow: 0 12px 28px rgba(0,0,0,.45); }
 .card.round .img { border-radius: 50%; }
-.card .ct { margin-top: 8px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .cs { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .ct, .card .cs { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.card .ct { margin-top: 8px; font-size: 14px; line-height: 1.25; }
+.card .cs { font-size: 12px; line-height: 1.3; color: var(--muted); margin-top: 2px; }
 .card.round .ct, .card.round .cs { text-align: center; }
 .ph { display: grid; place-items: center; background: var(--high); color: var(--dim); }
 .ph svg { width: 40%; height: 40%; }
@@ -131,7 +135,7 @@ button.a.link:hover { text-decoration: underline; color: var(--on); }
 .hero + .actions, .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 4px 6px; }
 .back { position: absolute !important; top: calc(var(--sat) + 8px); left: 8px; z-index: 3 !important; background: rgba(0,0,0,.4); backdrop-filter: blur(8px); }
 .head2 { display: flex; gap: 16px; align-items: flex-end; padding: calc(var(--sat) + 64px) 4px 8px; background: radial-gradient(120% 100% at 50% 0%, var(--glow), transparent 75%); margin: 0 calc(var(--pad) * -1); padding-inline: calc(var(--pad) + 4px); position: relative; flex-wrap: wrap; justify-content: center; text-align: center; }
-.head2 .cov { width: min(62vw, 240px); aspect-ratio: 1; border-radius: 20px; object-fit: cover; background: var(--high); box-shadow: 0 16px 40px rgba(0,0,0,.45); flex: none; }
+.head2 .cov { width: min(48vw, 240px); aspect-ratio: 1; border-radius: 20px; object-fit: cover; background: var(--high); box-shadow: 0 16px 40px rgba(0,0,0,.45); flex: none; }
 .head2 .txt { min-width: 0; flex: 1 1 100%; }
 .head2 h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; overflow-wrap: anywhere; }
 .head2 .sub { color: var(--muted); margin-top: 4px; }
@@ -258,7 +262,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 #fp .bigplay:active { transform: scale(.95); }
 #fp .bigplay svg { width: 36px; height: 36px; }
 #fp.playing .bigplay { border-radius: 32px; }
-#fp .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
+#fp .foot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 #fp .foot button { white-space: nowrap; height: 44px; padding: 0 12px; border-radius: 22px; background: rgb(var(--ov) / .07); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--on); flex: 1; min-width: 0; }
 #fp .foot button.done { color: var(--ok); }
 
@@ -508,7 +512,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 .swatch.on { border-color: var(--bg); outline: 2px solid var(--accent); }
 .swatch.art { background: conic-gradient(#d0bcff, #9ecaff, #a8d5a2, #ffd180, #efb8c8, #d0bcff); }
 .seg3 { display: flex; gap: 6px; padding: 6px 4px 4px; }
-.seg3 button { flex: 1; height: 40px; border-radius: 12px; border: 1px solid var(--outline); font-size: 14px; }
+.seg3 button { flex: 1; text-align: center; height: 40px; border-radius: 12px; border: 1px solid var(--outline); font-size: 14px; }
 .seg3 button.on { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
 
 /* ---- drag tray ---- */
@@ -528,3 +532,34 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 .topres .tn { font-size: 22px; font-weight: 700; letter-spacing: -.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topres .ts { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topres .go { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+
+/* search suggestions */
+.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; padding: 4px; }
+.pick { display: grid; justify-items: center; gap: 8px; min-width: 0; }
+.pick img { width: 100%; max-width: 120px; aspect-ratio: 1; border-radius: 50%; object-fit: cover; background: var(--high); }
+.pick span { font-size: 13px; text-align: center; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 900px) { .picks { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+
+/* account sheet: the password form folds away */
+.accpw { margin-top: 12px; }
+.accpw summary { padding: 12px 6px; color: var(--muted); font-size: 14px; cursor: pointer; }
+
+/* player footer: four actions, icon above label */
+#fp .foot button { flex-direction: column; gap: 2px; height: 56px; padding: 0 4px; border-radius: 18px; font-size: 11.5px; min-width: 0; }
+
+/* phones: tighter header buttons and stat tiles */
+@media (max-width: 599px) {
+  .top .btn.compact { width: 44px; padding: 0; flex: none; }
+  .top .btn.compact span { display: none; }
+  .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .tiles .tile { grid-column: span 2; padding: 12px; border-radius: 18px; }
+  .tiles .tile:nth-child(-n+2) { grid-column: span 3; }
+  .tiles .tile:last-child:nth-child(odd) { grid-column: span 2; }
+  .tile b { font-size: 24px; }
+  .tile span { font-size: 12px; }
+}
+
+/* one or two cards fill the row instead of leaving a hole on the right (phones) */
+@media (max-width: 599px) {
+  .hscroll > .card:only-child, .hscroll > .card:first-child:nth-last-child(2), .hscroll > .card:first-child:nth-last-child(2) ~ .card { width: calc(50% - 7px); }
+}

@@ -313,7 +313,7 @@ function parseYTLink(q) {
 async function viewSearch(c) {
   let q = c.params.get('q') || '', type = c.params.get('t') || 'all', seq = 0, deb;
   const tabs = [['all', 'All'], ['songs', 'Songs'], ['artists', 'Artists'], ['albums', 'Albums']];
-  c.set(`<div class="top"><label class="search">${ic('search')}<input id="q" type="search" placeholder="Search songs, artists, albums or paste a link" autocomplete="off" enterkeyhint="search" value="${esc(q)}" aria-label="Search">
+  c.set(`<div class="top"><label class="search">${ic('search')}<input id="q" type="search" placeholder="Songs, artists, albums or a link" autocomplete="off" enterkeyhint="search" value="${esc(q)}" aria-label="Search">
       <button class="iconbtn" id="qClear" aria-label="Clear" ${q ? '' : 'hidden'}>${ic('close')}</button></label>${avatarBtn()}</div>
     <div class="chips" id="chips" role="tablist">${tabs.map(([k, n]) => `<button class="chip${k === type ? ' on' : ''}" data-t="${k}" role="tab">${n}</button>`).join('')}</div>
     <div id="sres"></div>`);
@@ -325,8 +325,10 @@ async function viewSearch(c) {
 
   function showRecents() {
     const r = recents();
-    res.innerHTML = r.length ? section('Recent searches', r.map((s, i) => `<div class="row" data-rs="${i}" role="button" tabindex="0" style="grid-template-columns:52px 1fr auto"><span class="num" style="display:grid;place-items:center;color:var(--dim)">${ic('clock')}</span><div class="meta"><div class="t">${esc(s)}</div></div><button class="iconbtn" data-rsx="${i}" aria-label="Remove">${ic('close')}</button></div>`).join(''))
-      : emptyHTML('search', 'Find songs, artists and albums');
+    const top = topArtists(12);
+    const picks = top.length ? section('Your artists', `<div class="picks">${top.map(a => `<button class="pick" data-pick="${esc(a.name)}"><img loading="lazy" src="${img(a.thumb)}" alt=""><span>${esc(a.name)}</span></button>`).join('')}</div>`) : '';
+    res.innerHTML = (r.length ? section('Recent searches', r.map((s, i) => `<div class="row" data-rs="${i}" role="button" tabindex="0" style="grid-template-columns:52px 1fr auto"><span class="num" style="display:grid;place-items:center;color:var(--dim)">${ic('clock')}</span><div class="meta"><div class="t">${esc(s)}</div></div><button class="iconbtn" data-rsx="${i}" aria-label="Remove">${ic('close')}</button></div>`).join(''))
+      : '') + picks || emptyHTML('search', 'Find songs, artists and albums');
   }
   async function run() {
     const my = ++seq; sync();
@@ -383,9 +385,21 @@ async function viewSearch(c) {
     if (rx) { e.stopPropagation(); store.set('mw.searches', recents().filter((_, i) => i !== +rx.dataset.rsx)); showRecents(); return; }
     const rs = e.target.closest('[data-rs]');
     if (rs) { q = inp.value = recents()[+rs.dataset.rs]; $('#qClear').hidden = false; run(); }
+    const pick = e.target.closest('[data-pick]');
+    if (pick) { q = inp.value = pick.dataset.pick; $('#qClear').hidden = false; run(); }
   };
   run();
-  if (!q) inp.focus();
+  if (!q && innerWidth >= 900) inp.focus();   // on a phone the keyboard would cover the suggestions
+}
+// the artists you have liked the most songs by
+function topArtists(n) {
+  const by = new Map();
+  for (const t of liked) {
+    const name = (t.artist || '').split(',')[0].trim(); if (!name) continue;
+    const a = by.get(name) || { name, count: 0, thumb: t.thumb };
+    a.count++; by.set(name, a);
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count).slice(0, n);
 }
 
 // ---------- artist ----------
@@ -473,8 +487,8 @@ async function viewYT(c) {
 const listButtons = (extra = '') => `<button class="btn" data-act="play">${ic('play')}Play</button>
   <button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button>
   <button class="iconbtn" data-act="addpl" aria-label="Add to playlist">${ic('addq')}</button>
-  <button class="iconbtn" data-act="dlall" aria-label="Download all">${ic('dl')}</button>
-  <button class="iconbtn" data-act="offall" aria-label="Save for offline" title="Save for offline">${ic('cloud')}</button>
+  <button class="iconbtn" data-act="dlall" aria-label="Save all to the server library" title="Save all to the server library">${ic('lib')}</button>
+  <button class="iconbtn" data-act="offall" aria-label="Download to this device" title="Download to this device">${ic('cloud')}</button>
   <button class="iconbtn" data-act="share" aria-label="Share link">${ic('share')}</button>${extra}`;
 function listAction(act, tracks, title, url) {
   if (act === 'play' && tracks.length) playList(tracks, 0);
@@ -493,8 +507,8 @@ async function viewLibrary(c) {
   await refreshPlaylists();
   if (!c.alive()) return;
   const items = playlists.map(p => ({ type: 'playlist', id: 'local:' + p.id, local: p.id, title: p.name, subtitle: `${p.count} song${p.count === 1 ? '' : 's'}`, thumb: p.thumb }));
-  c.set(`<div class="top"><h1>Library</h1><button class="btn tonal" data-import>${ic('dl')}Import</button><button class="btn tonal" data-newpl>${ic('add')}New playlist</button>${avatarBtn()}</div>
-    ${Object.keys(offTracks).length ? `<div class="chips"><a class="chip" href="#/offline">${ic('cloud', 18)}Offline songs (${Object.keys(offTracks).length})</a></div>` : ''}
+  c.set(`<div class="top"><h1>Library</h1><button class="btn tonal compact" data-import aria-label="Import a playlist">${ic('dl')}<span>Import</span></button><button class="btn tonal compact" data-newpl aria-label="New playlist">${ic('add')}<span>New playlist</span></button>${avatarBtn()}</div>
+    <div class="chips"><a class="chip" href="#/offline">${ic('cloud', 18)}Downloads${Object.keys(offTracks).length ? ` (${Object.keys(offTracks).length})` : ''}</a></div>
     <div id="banner">${bannerHTML()}</div>
     <div class="grid">${cards(items, reg('pl', items))}</div>
     ${recent.length ? section('Recently played', songRows(recent.slice(0, 8), reg('rh', recent.slice(0, 8), 'one'))) : ''}`);
@@ -613,16 +627,16 @@ function statsHTML(s) {
   const top = s.topArtists, max = top.length ? top[0].plays : 1, f = top[0];
   const pic = (a, cls = '') => a.thumb ? `<img class="${cls}" loading="lazy" src="${img(a.thumb)}" alt="">` : `<div class="ph ${cls}">${ic('user')}</div>`;
   let h = `<div class="tiles">
-    <div class="tile hi"><b>${fmtN(t.plays)}</b><span>Plays</span></div>
+    <div class="tile hi"><b>${fmtN(t.plays)}</b><span>${t.plays === 1 ? 'Play' : 'Plays'}</span></div>
     <div class="tile"><b>${fmtTime(t.minutes)}</b><span>Listening time</span></div>
     <div class="tile"><b>${fmtN(t.artists)}</b><span>Artists</span></div>
     <div class="tile"><b>${fmtN(t.songs)}</b><span>Songs</span></div>
-    <div class="tile"><b>${t.streak}</b><span>Day streak${t.streak === 1 ? '' : 's'}</span></div></div>`;
+    <div class="tile"><b>${t.streak}</b><span>Day streak</span></div></div>`;
 
   h += `<div class="stats-cols"><div class="panel"><h3>Top artists</h3>
     <div class="feat" data-sa="${esc(f.id || '')}">
       <div class="pic">${pic(f)}<span class="badge">1</span></div>
-      <div><div class="nm">${esc(f.name)}</div><div class="mt">${fmtN(f.plays)} plays · ${fmtTime(f.minutes)}</div></div></div>
+      <div><div class="nm">${esc(f.name)}</div><div class="mt">${fmtN(f.plays)} play${f.plays === 1 ? '' : 's'} · ${fmtTime(f.minutes)}</div></div></div>
     ${top.slice(1).map((a, i) => `<div class="rank" data-sa="${esc(a.id || '')}"><span class="rk">${i + 2}</span>${pic(a)}
       <div style="min-width:0"><div class="rn">${esc(a.name)}</div><div class="bar"><i style="width:${Math.max(4, a.plays / max * 100)}%"></i></div></div>
       <span class="rv">${fmtN(a.plays)}</span></div>`).join('')}</div>`;
@@ -908,13 +922,16 @@ async function saveOffline(tracks) {
   if (!todo.length) { snack('Already saved for offline'); return; }
   snack(`Saving ${todo.length} song${todo.length === 1 ? '' : 's'} for offline…`);
   const cache = await caches.open(OFF_CACHE); let ok = 0, last = '';
-  for (const t of todo) {
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {}
+  for (const [n, t] of todo.entries()) {
+    if (todo.length > 1) snack(`Downloading ${n + 1} of ${todo.length}…`);
     try {
       const r = await fetch(streamURL(t));
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const blob = await r.blob();
       if (blob.size < 20000) throw new Error('empty audio');
       await cache.put('/offline/' + t.id, new Response(blob, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'audio/mp4' } }));
+      if (t.thumb) try { const a = await fetch(img(t.thumb)); if (a.ok) await cache.put(img(t.thumb), a); } catch {}
       offTracks[t.id] = T(t); store.set('mw.off', offTracks); ok++;
     } catch (e) { last = e.message; }
   }
@@ -933,9 +950,9 @@ async function offlineUsage() {
 async function viewOffline(c) {
   const tracks = Object.values(offTracks), use = await offlineUsage();
   if (!c.alive()) return;
-  c.set(tracksHeader({ title: 'Offline songs', thumb: tracks[0] && tracks[0].thumb, icon: 'cloud', sub: `${tracks.length} song${tracks.length === 1 ? '' : 's'}${use ? ' • ' + use : ''}`,
+  c.set(tracksHeader({ title: 'Downloads', thumb: tracks[0] && tracks[0].thumb, icon: 'cloud', sub: `${tracks.length} song${tracks.length === 1 ? '' : 's'}${use ? ' • ' + use : ''}`,
       buttons: `<button class="btn" data-act="play">${ic('play')}Play</button><button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button>${tracks.length ? `<button class="iconbtn" data-act="clearoff" aria-label="Remove all">${ic('del')}</button>` : ''}` }) +
-    (tracks.length ? trackTable(tracks, reg('t', tracks, 'queue')) : emptyHTML('cloud', 'Songs you save for offline show up here.<br>Use the ⋮ menu on a song, or the cloud button on a playlist or album.')));
+    (tracks.length ? trackTable(tracks, reg('t', tracks, 'queue')) : emptyHTML('cloud', 'Downloaded songs play without internet.<br>Use the Download button in the player, the ⋮ menu on a song, or the cloud button on a playlist or album.')));
   c.actions = act => {
     if (act === 'clearoff') confirmSheet('Remove all offline songs?', 'They stay in your library, only the copies saved on this device are removed.', 'Remove', () => removeOffline(Object.keys(offTracks)));
     else listAction(act, tracks, 'Offline songs', null);
@@ -955,6 +972,7 @@ function settingsSheet() {
       ${switchRow('level', 'Volume leveling', 'Evens out loud and quiet songs. Experimental: on iPhone it may stop in the background', levelOn)}
       <button class="swrow" data-sw="offline"><span><b>Offline songs</b><i>${Object.keys(offTracks).length} saved on this device</i></span>${ic('cloud')}</button>
       ${window.canInstallApp && window.canInstallApp() ? `<button class="swrow" data-sw="install"><span><b>Install as an app</b><i>Its own window, with media keys and a shortcut</i></span>${ic('dl')}</button>` : ''}
+      ${window.MetroNative && MetroNative.version ? `<button class="swrow" data-sw="update"><span><b>Update the app</b><i>Version ${esc(MetroNative.version())} · opens Obtainium</i></span>${ic('dl')}</button>` : ''}
       <button class="swrow" data-sw="speed"><span><b>Playback speed</b><i>${rate === 1 ? 'Normal' : rate + '×'}</i></span>${ic('speed')}</button>
       <h4 class="sethead">Appearance</h4>
       <div class="seg3" role="radiogroup" aria-label="Theme">${[['system', 'System'], ['dark', 'Dark'], ['light', 'Light']].map(([k, n]) => `<button data-sw="theme:${k}" role="radio" aria-checked="${themePref === k}" class="${themePref === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -965,6 +983,7 @@ function settingsSheet() {
       if (k === 'fade') { fadeOn = !fadeOn; store.set('mw.fade', fadeOn); if (!fadeOn) audio.volume = baseVol(); paint(); }
       else if (k === 'level') { setLeveling(!levelOn); paint(); }
       else if (k === 'speed') speedSheet();
+      else if (k === 'update') location.href = 'obtainium://add/https://github.com/julimonteiro/metroweb';
       else if (k === 'install') { closeSheet(); window.installApp(); }
       else if (k === 'offline') { closeSheet(); go('/offline'); }
       else if (k.startsWith('theme:')) { themePref = k.slice(6); store.set('mw.theme', themePref); applyTheme(); paint(); }
@@ -1119,7 +1138,7 @@ function trackMenu(t, ctx = {}) {
     ${act('queue', 'addq', 'Add to queue')}
     ${act('like', liked_ ? 'heart' : 'heart0', liked_ ? 'Remove from Liked songs' : 'Like', 'accent')}
     ${act('pl', 'lib', 'Add to playlist')}
-    ${act('off', 'cloud', offTracks[t.id] ? 'Remove from offline' : 'Save for offline')}
+    ${act('off', 'cloud', offTracks[t.id] ? 'Remove download' : 'Download to this device')}
     ${act('dl', st === 'done' || st === 'owned' ? 'check' : 'dl', st === 'done' ? 'Downloaded to your library' : st === 'owned' ? 'Already in your Jellyfin library' : st === 'busy' ? 'Downloading…' : 'Download to library')}
     ${ctx.player ? act('speed', 'speed', rate === 1 ? 'Playback speed' : `Playback speed: ${rate}×`) : ''}
     ${ctx.player ? act('sleep', 'moon', sleepLabel()) : ''}
@@ -1156,15 +1175,16 @@ function removeFromQueue(i) {
 async function accountSheet() {
   try { acc = await api('/api/account'); } catch {}
   openSheet(`<h3>Account</h3><div class="sub">Signed in as <b>${esc(acc.user)}</b>${acc.defaultCreds ? ' — still using the default password' : ''}</div>
-    <form id="accForm" autocomplete="off">
+    <div class="acclinks"><button data-act="settings">${ic('speed')}Settings</button><button data-go="/offline">${ic('cloud')}Downloads</button><button data-go="/wrapped">${ic('stats')}Your year in music</button><button data-go="/status">${ic('check')}Server status</button></div>
+    <details class="accpw"${acc.defaultCreds ? ' open' : ''}><summary>Change username or password</summary><form id="accForm" autocomplete="off">
       <input type="password" name="current" placeholder="Current password" autocomplete="current-password" required>
       <input type="text" name="user" placeholder="Username" value="${esc(acc.user)}" maxlength="64" autocapitalize="none" spellcheck="false" aria-label="Username" required>
       <input type="password" name="password" placeholder="New password (min. 10 characters; empty keeps it)" autocomplete="new-password" minlength="10" aria-label="New password">
       <div class="msg" id="accMsg"></div>
-      <div class="btns"><button type="button" class="btn ghost" id="logout">${ic('out')}Sign out</button><button class="btn" type="submit">Save</button></div>
-    </form>
+      <div class="btns"><button class="btn" type="submit">Save</button></div>
+    </form></details>
     <div class="syncline" id="syncLine"></div>
-    <div class="acclinks"><button data-go="/wrapped">${ic('stats')}Your year in music</button><button data-act="settings">${ic('speed')}Settings</button><button data-go="/status">${ic('stats')}Server status</button></div>`);
+    <div class="btns"><button type="button" class="btn ghost" id="logout">${ic('out')}Sign out</button></div>`);
   if (jfEnabled) fillSync();
   $('#sheet').onclick = e => { const g = e.target.closest('[data-go]'); if (g) { closeSheet(); go(g.dataset.go); } else if (e.target.closest('[data-act="settings"]')) settingsSheet(); };
   $('#logout').onclick = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; };
@@ -1392,8 +1412,10 @@ function updateNow() {
   const st = t ? stateOf(t.id) : '';
   const have = st === 'done' || st === 'owned';
   const dlIcon = have ? 'check' : st === 'busy' ? 'clock' : st === 'err' ? 'warn' : 'dl';
-  const lbl = st === 'owned' ? 'In Jellyfin' : st === 'done' ? 'In library' : st === 'busy' ? 'Downloading…' : st === 'err' ? 'Retry' : 'Download';
-  $('#fpDl').innerHTML = ic(dlIcon, 20) + lbl; $('#fpDl').className = have ? 'done' : '';
+  const lbl = st === 'owned' ? 'In Jellyfin' : st === 'done' ? 'In library' : st === 'busy' ? 'Downloading…' : st === 'err' ? 'Retry' : 'To server';
+  $('#fpDl').innerHTML = ic(dlIcon, 20) + lbl;
+  const off = t && offTracks[t.id];
+  $('#fpOff').innerHTML = ic(off ? 'check' : 'cloud', 20) + (off ? 'Downloaded' : 'Download'); $('#fpOff').className = off ? 'done' : ''; $('#fpDl').className = have ? 'done' : '';
   $('#dDl').innerHTML = ic(dlIcon); $('#dDl').style.color = have ? 'var(--ok)' : st === 'err' ? 'var(--err)' : '';
   for (const sel of ['#shuf', '#dShuf']) { $(sel).innerHTML = ic('shuf'); $(sel).classList.toggle('on', shuffle); $(sel).style.color = shuffle ? 'var(--accent)' : ''; }
   for (const sel of ['#rep', '#dRep']) { $(sel).innerHTML = ic(repeat === 2 ? 'rep1' : 'rep'); $(sel).classList.toggle('on', repeat > 0); $(sel).style.color = repeat ? 'var(--accent)' : ''; }
@@ -1556,6 +1578,7 @@ $('#fpMore').onclick = () => { if (cur()) trackMenu(cur(), { player: true }); };
 $('#dSleep').onclick = sleepSheet;
 $('#fpPl').onclick = () => { if (cur()) playlistPicker([cur()], cur().title); };
 const openQueue = () => { closeFp(); if (window.toggleQueuePanel && matchMedia('(min-width: 900px)').matches) window.toggleQueuePanel(true); else go('/queue'); };
+$('#fpOff').onclick = () => { const t = cur(); if (t) { if (offTracks[t.id]) removeOffline([t.id]); else saveOffline([T(t)]); } };
 $('#fpQueue').onclick = openQueue; $('#fpNext').onclick = openQueue;
 $('#dQueue').onclick = () => { if (window.toggleQueuePanel) window.toggleQueuePanel(); else go('/queue'); };
 $('#fpA').onclick = () => { const t = cur(); if (t && t.artistId) { closeFp(); go('/artist/' + t.artistId); } };
@@ -1800,7 +1823,7 @@ function paintStatic() {
   $('#miniNext').innerHTML = ic('next'); $('#dPrev').innerHTML = ic('prev'); $('#dNext').innerHTML = ic('next');
   $('#prev').innerHTML = ic('prev', 34); $('#next').innerHTML = ic('next', 34);
   $('#dExpand').innerHTML = ic('expand'); $('#dSleep').innerHTML = ic('moon'); $('#dQueue').innerHTML = ic('queue');
-  $('#fpQueue').innerHTML = ic('queue', 20) + 'Queue'; $('#fpPl').innerHTML = ic('lib', 20) + 'Playlist';
+  $('#fpQueue').innerHTML = ic('queue', 20) + 'Queue'; $('#fpOff').innerHTML = ic('cloud', 20) + 'Download'; $('#fpPl').innerHTML = ic('lib', 20) + 'Playlist';
 }
 async function migrateLocalFavs() {
   const old = store.get('mw.favs', null);

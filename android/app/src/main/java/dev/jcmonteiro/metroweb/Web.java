@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.MutableContextWrapper;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -22,14 +23,34 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.util.Locale;
+
 /**
  * The one WebView that plays the music. It outlives the Activity, so it is built on the
  * application context (the wrapper points at the Activity only while attached, for dialogs).
  * Never call onPause() or pauseTimers() on it.
  */
 final class Web {
-    static final String HOST = BuildConfig.SERVER_HOST;
-    static final String ORIGIN = "https://" + HOST;
+    private static volatile String host = "";
+
+    static String origin() { return "https://" + host; }
+
+    /** The server this app talks to, remembered across updates. Empty until the user has said. */
+    static String server(Context c) {
+        SharedPreferences p = c.getSharedPreferences("server", Context.MODE_PRIVATE);
+        host = p.getString("host", "");
+        if (host.isEmpty() && !BuildConfig.SERVER_HOST.isEmpty()) setServer(c, BuildConfig.SERVER_HOST);
+        return host;
+    }
+
+    /** Accepts "music.example.com" or a pasted address; false if it is not a host name. */
+    static boolean setServer(Context c, String address) {
+        String h = address.trim().toLowerCase(Locale.ROOT).replaceFirst("^https?://", "").replaceFirst("[/?#].*$", "");
+        if (!h.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+")) return false;
+        c.getSharedPreferences("server", Context.MODE_PRIVATE).edit().putString("host", h).apply();
+        host = h;
+        return true;
+    }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static WebView view;
@@ -38,7 +59,7 @@ final class Web {
     private static volatile boolean trusted;
 
     static boolean isOurs(Uri u) {
-        return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && (u.getPort() == -1 || u.getPort() == 443);
+        return !host.isEmpty() && "https".equals(u.getScheme()) && host.equals(u.getHost()) && (u.getPort() == -1 || u.getPort() == 443);
     }
 
     static WebView attach(Activity a) {
@@ -78,13 +99,16 @@ final class Web {
         view.addJavascriptInterface(new Bridge(app), "MetroNative");
         view.setWebChromeClient(new WebChromeClient());
         view.setWebViewClient(new Client(app));
-        view.loadUrl(ORIGIN + "/");
+        view.loadUrl(origin() + "/");
     }
 
     /** window.MetroNative, fed by web/native.js. Ignored unless the page is ours. */
     private static final class Bridge {
         private final Context app;
         Bridge(Context app) { this.app = app; }
+
+        @JavascriptInterface
+        public String version() { return BuildConfig.VERSION_NAME; }
 
         @JavascriptInterface
         public void track(String id, String title, String artist, String album, String artworkUrl) {
@@ -103,7 +127,7 @@ final class Web {
 
         private void openOutside(Uri u) {
             String scheme = u.getScheme();
-            if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme)) return;
+            if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme) && !"obtainium".equals(scheme)) return;
             try {
                 app.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (Exception ignored) { }
@@ -123,7 +147,7 @@ final class Web {
             if (!trusted) {
                 v.stopLoading();
                 openOutside(Uri.parse(url));
-                v.loadUrl(ORIGIN + "/");
+                v.loadUrl(origin() + "/");
             }
         }
 
@@ -138,7 +162,7 @@ final class Web {
             new AlertDialog.Builder(activity)
                 .setTitle("Can't reach Metroweb")
                 .setMessage(error.getDescription())
-                .setPositiveButton("Retry", (d, w) -> v.loadUrl(ORIGIN + "/"))
+                .setPositiveButton("Retry", (d, w) -> v.loadUrl(origin() + "/"))
                 .setNegativeButton("Close", null)
                 .show();
         }

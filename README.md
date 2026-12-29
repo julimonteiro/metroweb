@@ -212,7 +212,7 @@ The layout grows with the screen and adds desktop-only tools:
 
 ## Android app
 
-`android/` is a small native shell around the web app: the page runs in a WebView that stays alive in a media foreground service, so music keeps playing with the screen off, with notification, lock-screen and headset controls (`web/native.js` is the bridge). Put your server in `android/local.properties` (`metroweb.host=music.example.com`, plus `sdk.dir=...`), then run `./gradlew assembleDebug` inside `android/` (JDK 17, Android SDK 34). The APK lands in `android/app/build/outputs/apk/debug/`. HTTPS only. It has not been tested on a real device yet, and saving the year-in-music poster does not work inside it.
+`android/` is a small native shell around the web app: the page runs in a WebView that stays alive in a media foreground service, so music keeps playing with the screen off, with notification, lock-screen and headset controls (`web/native.js` is the bridge). Put your server in `android/local.properties` (`metroweb.host=music.example.com`, plus `sdk.dir=...`), then run `./gradlew assembleDebug` inside `android/` (JDK 17, Android SDK 34). The APK lands in `android/app/build/outputs/apk/debug/`. HTTPS only. **Updates:** add this repository in [Obtainium](https://github.com/ImranR98/Obtainium) and it installs new releases over the app; downloads and login are kept. Published APKs carry no server address, so the app asks for it once. `android/release.sh` builds one. It has not been tested on a real device yet, and saving the year-in-music poster does not work inside it.
 
 ## Also handy
 
