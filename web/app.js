@@ -813,7 +813,7 @@ function dragRows(e, grip, onDrop) {
 // Likes, playlists, downloads, sharing
 // ============================================================================
 async function refreshPlaylists() {
-  try { playlists = await api('/api/playlists'); } catch (e) { console.error(e); }
+  try { playlists = await api('/api/playlists'); snapshotLists(); } catch (e) { console.error(e); }
   document.dispatchEvent(new Event('mw:playlists'));
 }
 async function loadLiked() {
@@ -919,6 +919,17 @@ function confirmSheet(title, text, cta, onOk) {
 // ---- offline songs: saved in the browser (Cache Storage) and played by the service worker
 let offTracks = store.get('mw.off', {});
 const OFF_CACHE = 'mw-offline-v1';
+// which songs each playlist holds, remembered so it can be shown without a connection
+let snapTimer = 0;
+function snapshotLists() {
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(async () => {
+    try {
+      const full = await Promise.all(playlists.map(p => api('/api/playlists/' + p.id)));
+      store.set('mw.offlists', full.map((p, i) => ({ id: playlists[i].id, name: playlists[i].name, ids: (p.tracks || []).map(t => t.id) })));
+    } catch (e) { console.error(e); }   // keep the last copy
+  }, 1500);
+}
 async function saveOffline(tracks) {
   if (!('caches' in window) || !('serviceWorker' in navigator)) { snack('Offline songs are not available in this browser'); return; }
   const todo = tracks.filter(t => !offTracks[t.id]);
@@ -985,14 +996,21 @@ function setOffline(on) {
   if (!on) { snack('Back online'); memo.clear(); loadLiked(); refreshPlaylists().catch(() => {}); loadJellyfin(); api('/api/account').then(a => { acc = a; paintAccount(); }).catch(() => {}); }
   route();
 }
+let noNetList = '';   // the playlist picked on the offline screen, '' for every saved song
 async function viewNoNet(c) {
-  const tracks = Object.values(offTracks);
+  const all = Object.values(offTracks);
+  // only playlists with something saved, in their own order
+  const lists = store.get('mw.offlists', []).map(l => ({ id: l.id, name: l.name, tracks: l.ids.map(id => offTracks[id]).filter(Boolean) })).filter(l => l.tracks.length);
+  const picked = lists.find(l => l.id === noNetList), tracks = picked ? picked.tracks : all;
+  const chip = (id, name, n) => `<button class="chip${(picked ? picked.id : '') === id ? ' on' : ''}" data-act="list:${esc(id)}">${esc(name)} (${n})</button>`;
   c.set(`<div class="top"><h1>Offline</h1><button class="btn tonal" data-act="retry">Try again</button></div>
     <p class="offnote">No connection. These are the songs saved on this device.</p>` +
+    (lists.length ? `<div class="chips">${chip('', 'All', all.length)}${lists.map(l => chip(l.id, l.name, l.tracks.length)).join('')}</div>` : '') +
     (tracks.length ? `<div class="actions"><button class="btn" data-act="play">${ic('play')}Play</button><button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button></div>` +
       songRows(tracks, reg('t', tracks, 'queue')) : emptyHTML('cloud', 'Nothing saved yet.<br>With a connection, use the Download button to keep songs here.')));
   c.actions = async act => {
-    if (act !== 'retry') listAction(act, tracks, 'Offline songs', null);
+    if (act.startsWith('list:')) { noNetList = act.slice(5); route(); }
+    else if (act !== 'retry') listAction(act, tracks, picked ? picked.name : 'Offline songs', null);
     else if (!await checkNet()) snack('Still no connection');
   };
   bindActions(c);
