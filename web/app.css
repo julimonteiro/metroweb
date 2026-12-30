@@ -601,4 +601,8 @@ body.offline #nav, body.offline #side > :not(.logo) { display: none; }
 
 .plrow { justify-content: flex-start; }
 .plrow img, .plrow .ph { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--highest); flex: none; display: grid; place-items: center; }
-.plrow span:last-child { display: grid; gap: 2px; min-width: 0; }
+.plrow .tx { display: grid; gap: 2px; min-width: 0; }
+.plrow[hidden] { display: none; }
+.plrow .sw { margin-left: auto; }
+.plrow .ph.likedcov { background: linear-gradient(135deg, #5b3fd1 0%, #a58bff 55%, #f0a5c2 100%); color: #fff; }
+#sheet .search { margin: 4px 0 8px; }

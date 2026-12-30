@@ -989,22 +989,35 @@ setInterval(autoCheck, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) autoCheck(); });
 function autoSheet() {
   const saved = store.get('mw.offlists', []);
+  const art = p => p.id === 'liked' ? `<span class="ph likedcov">${ic('heart')}</span>` : p.thumb ? `<img src="${img(p.thumb)}" alt="">` : `<span class="ph">${ic('music')}</span>`;
   const row = p => {
-    const l = saved.find(x => x.id === p.id), n = l ? l.ids.filter(id => offTracks[id]).length : 0;
-    return switchRow('auto:' + p.id, p.name, `${n} of ${p.count} on this device`, autoIds.includes(p.id));
+    const l = saved.find(x => x.id === p.id), n = l ? l.ids.filter(id => offTracks[id]).length : 0, on = autoIds.includes(p.id);
+    return `<button class="swrow plrow" data-sw="auto:${esc(p.id)}" data-name="${esc(fold(p.name))}" role="switch" aria-checked="${on}">${art(p)}<span class="tx"><b>${esc(p.name)}</b><i>${n} of ${p.count} on this device</i></span><span class="sw${on ? ' on' : ''}"></span></button>`;
   };
   openSheet(`<h3>Auto-download playlists</h3>
     <p class="offnote">Their songs, and any added later, are saved on this device while the app is open. About 4 MB per song.</p>
+    ${playlists.length ? `<label class="search">${ic('search')}<input id="autoq" type="search" placeholder="Search playlists" autocomplete="off" aria-label="Search playlists"></label>` : ''}
     ${[...playlists].sort((a, b) => autoIds.includes(b.id) - autoIds.includes(a.id)).map(row).join('') || '<p class="offnote">No playlists yet.</p>'}
+    <p class="offnote" id="autonone" hidden>No playlist with that name.</p>
     ${navigator.connection && 'type' in navigator.connection ? switchRow('automobile', 'Use mobile data too', 'Otherwise downloads wait for Wi-Fi', autoMobile) : ''}`);
+  const q = $('#autoq');
+  if (q) q.oninput = () => {
+    const want = fold(q.value.trim()); let shown = 0;
+    $$('#sheet .plrow').forEach(r => { r.hidden = !r.dataset.name.includes(want); if (!r.hidden) shown++; });
+    $('#autonone').hidden = shown > 0;
+  };
+  // switches change in place, so the search and the scroll position stay as they are
   $('#sheet').onclick = e => {
     const b = e.target.closest('[data-sw]'); if (!b) return;
-    const k = b.dataset.sw;
-    if (k === 'automobile') { autoMobile = !autoMobile; store.set('mw.autoMobile', autoMobile); }
-    else { const id = k.slice(5); autoIds = autoIds.includes(id) ? autoIds.filter(x => x !== id) : [...autoIds, id]; store.set('mw.auto', autoIds); }
-    autoSheet(); refreshPlaylists();
+    const k = b.dataset.sw; let on;
+    if (k === 'automobile') { on = autoMobile = !autoMobile; store.set('mw.autoMobile', autoMobile); }
+    else { const id = k.slice(5); on = !autoIds.includes(id); autoIds = on ? [...autoIds, id] : autoIds.filter(x => x !== id); store.set('mw.auto', autoIds); }
+    b.setAttribute('aria-checked', on); b.querySelector('.sw').classList.toggle('on', on);
+    refreshPlaylists();
   };
 }
+// match names without caring about accents or capitals
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 async function removeOffline(ids) {
   try { const cache = await caches.open(OFF_CACHE); for (const id of ids) { await cache.delete('/offline/' + id); delete offTracks[id]; } } catch {}
   store.set('mw.off', offTracks); updateNow();
@@ -1015,7 +1028,7 @@ async function offlineUsage() {
 }
 // Saved songs grouped by playlist: a list to pick from, which stays readable with many playlists
 const savedLists = () => store.get('mw.offlists', []).map(l => ({ id: l.id, name: l.name, tracks: l.ids.map(id => offTracks[id]).filter(Boolean) })).filter(l => l.tracks.length);
-const listRows = lists => lists.length ? section('Playlists', lists.map(l => `<button class="swrow plrow" data-act="list:${esc(l.id)}">${l.tracks[0].thumb ? `<img src="${img(l.tracks[0].thumb)}" alt="">` : `<span class="ph">${ic('music')}</span>`}<span><b>${esc(l.name)}</b><i>${l.tracks.length} song${l.tracks.length === 1 ? '' : 's'}</i></span></button>`).join('')) : '';
+const listRows = lists => lists.length ? section('Playlists', lists.map(l => `<button class="swrow plrow" data-act="list:${esc(l.id)}">${l.tracks[0].thumb ? `<img src="${img(l.tracks[0].thumb)}" alt="">` : `<span class="ph">${ic('music')}</span>`}<span class="tx"><b>${esc(l.name)}</b><i>${l.tracks.length} song${l.tracks.length === 1 ? '' : 's'}</i></span></button>`).join('')) : '';
 let pickedList = '';   // the playlist opened inside Downloads or the offline screen
 function viewSavedList(c, list) {
   c.set(`<div class="top"><button class="iconbtn" data-act="list:" aria-label="Back">${ic('back')}</button><h1>${esc(list.name)}</h1></div>
