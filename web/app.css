@@ -449,6 +449,20 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
   #mini { background: color-mix(in srgb, var(--glow) 60%, var(--surface)); }
 }
 
+#hHero { display: none; }
+@media (min-width: 900px) and (min-height: 521px) {
+  /* home: one large feature takes the place of the small shortcuts */
+  #hHero { display: block; }
+  #hJump { display: none; }
+  .feature { display: flex; align-items: flex-end; gap: 28px; margin: 8px 4px 4px; padding: 28px; border-radius: 28px; min-height: 280px;
+    background: linear-gradient(120deg, var(--glow), color-mix(in srgb, var(--glow) 30%, var(--bg))); transition: background .6s; }
+  .feature > img, .feature > .ph { width: 224px; height: 224px; border-radius: 20px; object-fit: cover; flex: none; background: var(--highest); box-shadow: 0 16px 40px rgba(0,0,0,.45); display: grid; place-items: center; }
+  .feature .txt { min-width: 0; }
+  .feature h2 { margin: 0; font-size: 48px; font-weight: 800; letter-spacing: -1.4px; line-height: 1.08; overflow-wrap: anywhere; }
+  .feature p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+  .feature .btns { justify-content: flex-start; margin-top: 20px; }
+}
+
 /* ---------- short landscape screens (phones turned sideways) ---------- */
 @media (max-height: 520px) and (orientation: landscape) and (max-width: 899px) {
   #fp .inner { max-width: none; display: grid; grid-template-columns: 38% 1fr; grid-template-rows: auto 1fr; column-gap: 24px; padding: calc(var(--sat) + 4px) 24px 8px; }

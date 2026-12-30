@@ -264,11 +264,27 @@ function paintJump(c, mixes) {
     } catch (err) { snack(err.message); }
   };
 }
+// the large feature at the top of Home on wide screens: the daily surprise mix,
+// another mix when there is none yet, or the liked songs
+function paintHero(c, mixes) {
+  const el = $('#hHero'); if (!c.alive() || !el) return;
+  const mix = mixes.find(m => /surprise/i.test(m.title)) || mixes[0];
+  const x = mix ? { title: mix.title, sub: mix.subtitle, thumb: mix.thumb, tracks: mix.tracks }
+    : liked.length ? { title: 'Liked songs', sub: `${liked.length} song${liked.length === 1 ? '' : 's'}`, thumb: liked[liked.length - 1].thumb, tracks: liked } : null;
+  if (!x) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="feature"${x.thumb ? ` data-art="${esc(x.thumb)}"` : ''}>${x.thumb ? `<img src="${img(x.thumb)}" alt="">` : `<div class="ph">${ic('music')}</div>`}
+    <div class="txt"><h2>${esc(x.title)}</h2><p>${esc(x.sub || '')}</p><div class="btns"><button class="btn" data-hero="play">${ic('play', 18)}<span>Play</span></button><button class="btn tonal" data-hero="shuffle">${ic('shuf', 18)}<span>Shuffle</span></button></div></div></div>`;
+  el.onclick = e => {
+    const b = e.target.closest('[data-hero]'); if (!b) return;
+    if (b.dataset.hero === 'shuffle') playShuffled(x.tracks.map(T)); else playList(x.tracks.map(T), 0);
+  };
+  tint(el.firstElementChild);
+}
 async function viewHome(c) {
   const last = recent[0] || liked[liked.length - 1];
   c.set(`<div class="top"><a class="search" href="#/search">${ic('search')}<span>Search songs, artists, albums…</span></a>${avatarBtn()}</div>
     <div id="banner">${bannerHTML()}</div><div id="wbanner">${wrappedBanner()}</div>
-    <div class="greet"><h1>${greeting()}</h1></div><div id="hJump"></div>
+    <div class="greet"><h1>${greeting()}</h1></div><div id="hHero"></div><div id="hJump"></div>
     <div class="hstack"><div id="hMixes"></div><div id="hQuick"></div><div id="hRecent"></div><div id="hLists"></div></div><div id="hBrowse">${section('Browse', skeletonCards(6))}</div>`);
   const own = playlists.filter(p => p.id !== 'liked' || p.count > 0);
   if (c.alive()) {
@@ -281,9 +297,9 @@ async function viewHome(c) {
     if (!c.alive() || !mx.length) return;
     const items = mx.map(m => ({ type: 'playlist', id: 'mix:' + m.id, mixId: m.id, title: m.title, subtitle: m.subtitle, thumb: m.thumb }));
     $('#hMixes').innerHTML = section('Mixes for you', hscroll(items, reg('hm', items)));
-    paintJump(c, mx);
+    paintJump(c, mx); paintHero(c, mx);
   }).catch(() => {});
-  paintJump(c, []);
+  paintJump(c, []); paintHero(c, []);
   if (last) {
     $('#hQuick').innerHTML = section('Because you listen', skeletonRows(5));
     try {
@@ -1483,8 +1499,9 @@ async function coverHSL(url) {
   } catch { return null; }
 }
 // a list page takes the colour of its own cover, not of the song playing
-async function tintHeader() {
-  const h = $('.head2[data-art]'); if (!h) return;
+function tintHeader() { tint($('.head2[data-art]')); }
+async function tint(h) {
+  if (!h || !h.dataset.art) return;
   const c = await coverHSL(h.dataset.art);
   if (c && h.isConnected) h.style.setProperty('--glow', `hsl(${c[0]} ${Math.min(Math.max(c[1], .25), .75) * (isLight() ? 70 : 55)}% ${isLight() ? 88 : 28}%)`);
 }
