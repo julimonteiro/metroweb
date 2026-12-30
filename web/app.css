@@ -598,3 +598,7 @@ body.offline #nav, body.offline #side > :not(.logo) { display: none; }
   #fp .foot button.done { color: var(--ok); }
   #fp .foot svg { width: 24px; height: 24px; }
 }
+
+.plrow { justify-content: flex-start; }
+.plrow img, .plrow .ph { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--highest); flex: none; display: grid; place-items: center; }
+.plrow span:last-child { display: grid; gap: 2px; min-width: 0; }

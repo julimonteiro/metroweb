@@ -483,7 +483,7 @@ async function viewYT(c) {
   const tracks = (await cached(`/api/songs?b=${encodeURIComponent(c.id)}`)).map(T);
   if (!c.alive()) return;
   c.set(tracksHeader({ title: st.title || 'Playlist', thumb: st.thumb || (tracks[0] && tracks[0].thumb), sub: `${tracks.length} songs`, buttons: listButtons() }) +
-    (tracks.length ? trackTable(tracks, reg('t', tracks, 'queue')) : emptyHTML('music', 'This playlist is empty or unavailable')));
+    listRows(savedLists()) + (tracks.length ? section('All songs', trackTable(tracks, reg('t', tracks, 'queue'))) : emptyHTML('music', 'This playlist is empty or unavailable')));
   c.actions = act => listAction(act, tracks, st.title || 'Playlist', ytURL('playlist', c.id));
   bindActions(c);
 }
@@ -926,6 +926,7 @@ function snapshotLists() {
   snapTimer = setTimeout(async () => {
     try {
       const full = await Promise.all(playlists.map(p => api('/api/playlists/' + p.id)));
+      autoDownload(full.map((p, i) => ({ id: playlists[i].id, tracks: p.tracks })));
       store.set('mw.offlists', full.map((p, i) => ({ id: playlists[i].id, name: playlists[i].name, ids: (p.tracks || []).map(t => t.id) })));
     } catch (e) { console.error(e); }   // keep the last copy
   }, 1500);
@@ -940,18 +941,69 @@ async function saveOffline(tracks) {
   for (const [n, t] of todo.entries()) {
     if (todo.length > 1) snack(`Downloading ${n + 1} of ${todo.length}…`);
     try {
-      const r = await fetch(streamURL(t));
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const blob = await r.blob();
-      if (blob.size < 20000) throw new Error('empty audio');
-      await cache.put('/offline/' + t.id, new Response(blob, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'audio/mp4' } }));
-      if (t.thumb) try { const a = await fetch(img(t.thumb)); if (a.ok) await cache.put(img(t.thumb), a); } catch {}
-      offTracks[t.id] = T(t); store.set('mw.off', offTracks); ok++;
+      await downloadOne(cache, t); ok++;
     } catch (e) { last = e.message; }
   }
   snack(ok === todo.length ? `${ok} song${ok === 1 ? '' : 's'} saved for offline` : ok ? `${ok} of ${todo.length} saved (${last})` : `Could not save: ${last}`);
   updateNow();
   if (routeName === 'offline' || routeName === 'library') route();
+}
+async function downloadOne(cache, t) {
+  const r = await fetch(streamURL(t));
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const blob = await r.blob();
+  if (blob.size < 20000) throw new Error('empty audio');
+  await cache.put('/offline/' + t.id, new Response(blob, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'audio/mp4' } }));
+  if (t.thumb) try { const a = await fetch(img(t.thumb)); if (a.ok) await cache.put(img(t.thumb), a); } catch {}
+  offTracks[t.id] = T(t); store.set('mw.off', offTracks);
+}
+// ---- playlists that are always kept on this device
+let autoIds = store.get('mw.auto', []), autoMobile = store.get('mw.autoMobile', false), autoBusy = false;
+const onMobileData = () => !!(navigator.connection && navigator.connection.type === 'cellular');
+async function autoDownload(full) {
+  if (autoBusy || !autoIds.length || !('caches' in window) || !('serviceWorker' in navigator)) return;
+  const want = new Map();
+  full.forEach(p => { if (autoIds.includes(p.id)) (p.tracks || []).forEach(t => { if (!offTracks[t.id]) want.set(t.id, { list: p.id, t }); }); });
+  if (!want.size) return;
+  autoBusy = true;
+  let ok = 0, fails = 0;
+  try {
+    const cache = await caches.open(OFF_CACHE);
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {}
+    for (const { list, t } of want.values()) {
+      if (offlineMode || !navigator.onLine || (onMobileData() && !autoMobile)) break;
+      if (!autoIds.includes(list) || offTracks[t.id]) continue;
+      try { await downloadOne(cache, t); ok++; fails = 0; updateNow(); }
+      catch (e) {
+        if (e.name === 'QuotaExceededError') { snack('This device is full: automatic downloads stopped'); break; }
+        if (++fails >= 3) break;          // something is wrong: try again at the next check
+      }
+      await new Promise(r => setTimeout(r, 3000));   // gently: YouTube blocks bursts
+    }
+  } finally { autoBusy = false; }
+  if (ok) { snack(`${ok} new song${ok === 1 ? '' : 's'} saved on this device`); if (routeName === 'offline') route(); }
+}
+// new songs added elsewhere are picked up while the app is open
+const autoCheck = () => { if (autoIds.length && !offlineMode && !autoBusy) refreshPlaylists(); };
+setInterval(autoCheck, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoCheck(); });
+function autoSheet() {
+  const saved = store.get('mw.offlists', []);
+  const row = p => {
+    const l = saved.find(x => x.id === p.id), n = l ? l.ids.filter(id => offTracks[id]).length : 0;
+    return switchRow('auto:' + p.id, p.name, `${n} of ${p.count} on this device`, autoIds.includes(p.id));
+  };
+  openSheet(`<h3>Auto-download playlists</h3>
+    <p class="offnote">Their songs, and any added later, are saved on this device while the app is open. About 4 MB per song.</p>
+    ${[...playlists].sort((a, b) => autoIds.includes(b.id) - autoIds.includes(a.id)).map(row).join('') || '<p class="offnote">No playlists yet.</p>'}
+    ${navigator.connection && 'type' in navigator.connection ? switchRow('automobile', 'Use mobile data too', 'Otherwise downloads wait for Wi-Fi', autoMobile) : ''}`);
+  $('#sheet').onclick = e => {
+    const b = e.target.closest('[data-sw]'); if (!b) return;
+    const k = b.dataset.sw;
+    if (k === 'automobile') { autoMobile = !autoMobile; store.set('mw.autoMobile', autoMobile); }
+    else { const id = k.slice(5); autoIds = autoIds.includes(id) ? autoIds.filter(x => x !== id) : [...autoIds, id]; store.set('mw.auto', autoIds); }
+    autoSheet(); refreshPlaylists();
+  };
 }
 async function removeOffline(ids) {
   try { const cache = await caches.open(OFF_CACHE); for (const id of ids) { await cache.delete('/offline/' + id); delete offTracks[id]; } } catch {}
@@ -961,14 +1013,28 @@ async function removeOffline(ids) {
 async function offlineUsage() {
   try { const e = await navigator.storage.estimate(); return e.usage ? fmtBytes(e.usage) : ''; } catch { return ''; }
 }
+// Saved songs grouped by playlist: a list to pick from, which stays readable with many playlists
+const savedLists = () => store.get('mw.offlists', []).map(l => ({ id: l.id, name: l.name, tracks: l.ids.map(id => offTracks[id]).filter(Boolean) })).filter(l => l.tracks.length);
+const listRows = lists => lists.length ? section('Playlists', lists.map(l => `<button class="swrow plrow" data-act="list:${esc(l.id)}">${l.tracks[0].thumb ? `<img src="${img(l.tracks[0].thumb)}" alt="">` : `<span class="ph">${ic('music')}</span>`}<span><b>${esc(l.name)}</b><i>${l.tracks.length} song${l.tracks.length === 1 ? '' : 's'}</i></span></button>`).join('')) : '';
+let pickedList = '';   // the playlist opened inside Downloads or the offline screen
+function viewSavedList(c, list) {
+  c.set(`<div class="top"><button class="iconbtn" data-act="list:" aria-label="Back">${ic('back')}</button><h1>${esc(list.name)}</h1></div>
+    <div class="actions"><button class="btn" data-act="play">${ic('play')}Play</button><button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button></div>` +
+    songRows(list.tracks, reg('t', list.tracks, 'queue')));
+  c.actions = act => { if (act.startsWith('list:')) { pickedList = ''; route(); } else listAction(act, list.tracks, list.name, null); };
+  bindActions(c);
+}
 async function viewOffline(c) {
+  const open = savedLists().find(l => l.id === pickedList);
+  if (open) return viewSavedList(c, open);
   const tracks = Object.values(offTracks), use = await offlineUsage();
   if (!c.alive()) return;
   c.set(tracksHeader({ title: 'Downloads', thumb: tracks[0] && tracks[0].thumb, icon: 'cloud', sub: `${tracks.length} song${tracks.length === 1 ? '' : 's'}${use ? ' • ' + use : ''}`,
       buttons: `<button class="btn" data-act="play">${ic('play')}Play</button><button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button>${tracks.length ? `<button class="iconbtn" data-act="clearoff" aria-label="Remove all">${ic('del')}</button>` : ''}` }) +
     (tracks.length ? trackTable(tracks, reg('t', tracks, 'queue')) : emptyHTML('cloud', 'Downloaded songs play without internet.<br>Use the Download button in the player, the ⋮ menu on a song, or the cloud button on a playlist or album.')));
   c.actions = act => {
-    if (act === 'clearoff') confirmSheet('Remove all offline songs?', 'They stay in your library, only the copies saved on this device are removed.', 'Remove', () => removeOffline(Object.keys(offTracks)));
+    if (act.startsWith('list:')) { pickedList = act.slice(5); route(); }
+    else if (act === 'clearoff') confirmSheet('Remove all offline songs?', 'They stay in your library, only the copies saved on this device are removed. Auto-download is turned off.', 'Remove', () => { autoIds = []; store.set('mw.auto', autoIds); removeOffline(Object.keys(offTracks)); });
     else listAction(act, tracks, 'Offline songs', null);
   };
   bindActions(c);
@@ -996,21 +1062,16 @@ function setOffline(on) {
   if (!on) { snack('Back online'); memo.clear(); loadLiked(); refreshPlaylists().catch(() => {}); loadJellyfin(); api('/api/account').then(a => { acc = a; paintAccount(); }).catch(() => {}); }
   route();
 }
-let noNetList = '';   // the playlist picked on the offline screen, '' for every saved song
 async function viewNoNet(c) {
-  const all = Object.values(offTracks);
-  // only playlists with something saved, in their own order
-  const lists = store.get('mw.offlists', []).map(l => ({ id: l.id, name: l.name, tracks: l.ids.map(id => offTracks[id]).filter(Boolean) })).filter(l => l.tracks.length);
-  const picked = lists.find(l => l.id === noNetList), tracks = picked ? picked.tracks : all;
-  const chip = (id, name, n) => `<button class="chip${(picked ? picked.id : '') === id ? ' on' : ''}" data-act="list:${esc(id)}">${esc(name)} (${n})</button>`;
+  const tracks = Object.values(offTracks), lists = savedLists(), open = lists.find(l => l.id === pickedList);
+  if (open) return viewSavedList(c, open);
   c.set(`<div class="top"><h1>Offline</h1><button class="btn tonal" data-act="retry">Try again</button></div>
     <p class="offnote">No connection. These are the songs saved on this device.</p>` +
-    (lists.length ? `<div class="chips">${chip('', 'All', all.length)}${lists.map(l => chip(l.id, l.name, l.tracks.length)).join('')}</div>` : '') +
     (tracks.length ? `<div class="actions"><button class="btn" data-act="play">${ic('play')}Play</button><button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button></div>` +
-      songRows(tracks, reg('t', tracks, 'queue')) : emptyHTML('cloud', 'Nothing saved yet.<br>With a connection, use the Download button to keep songs here.')));
+      listRows(lists) + section('All songs', songRows(tracks, reg('t', tracks, 'queue'))) : emptyHTML('cloud', 'Nothing saved yet.<br>With a connection, use the Download button to keep songs here.')));
   c.actions = async act => {
-    if (act.startsWith('list:')) { noNetList = act.slice(5); route(); }
-    else if (act !== 'retry') listAction(act, tracks, picked ? picked.name : 'Offline songs', null);
+    if (act.startsWith('list:')) { pickedList = act.slice(5); route(); }
+    else if (act !== 'retry') listAction(act, tracks, 'Offline songs', null);
     else if (!await checkNet()) snack('Still no connection');
   };
   bindActions(c);
@@ -1028,6 +1089,7 @@ function settingsSheet() {
       ${switchRow('fade', 'Smooth transitions', 'Fade out the end of a song and fade the next one in', fadeOn)}
       ${switchRow('level', 'Volume leveling', 'Evens out loud and quiet songs. Experimental: on iPhone it may stop in the background', levelOn)}
       <button class="swrow" data-sw="offline"><span><b>Offline songs</b><i>${Object.keys(offTracks).length} saved on this device</i></span>${ic('cloud')}</button>
+      <button class="swrow" data-sw="auto"><span><b>Auto-download playlists</b><i>${autoIds.length ? `${autoIds.length} selected` : 'Keep playlists on this device'}</i></span>${ic('dl')}</button>
       ${window.canInstallApp && window.canInstallApp() ? `<button class="swrow" data-sw="install"><span><b>Install as an app</b><i>Its own window, with media keys and a shortcut</i></span>${ic('dl')}</button>` : ''}
       ${window.MetroNative && MetroNative.version ? `<button class="swrow" data-sw="update"><span><b>Update the app</b><i>Version ${esc(MetroNative.version())} · opens Obtainium</i></span>${ic('dl')}</button>` : ''}
       <button class="swrow" data-sw="speed"><span><b>Playback speed</b><i>${rate === 1 ? 'Normal' : rate + '×'}</i></span>${ic('speed')}</button>
@@ -1040,6 +1102,7 @@ function settingsSheet() {
       if (k === 'fade') { fadeOn = !fadeOn; store.set('mw.fade', fadeOn); if (!fadeOn) audio.volume = baseVol(); paint(); }
       else if (k === 'level') { setLeveling(!levelOn); paint(); }
       else if (k === 'speed') speedSheet();
+      else if (k === 'auto') autoSheet();
       else if (k === 'update') location.href = 'obtainium://add/https://github.com/julimonteiro/metroweb';
       else if (k === 'install') { closeSheet(); window.installApp(); }
       else if (k === 'offline') { closeSheet(); go('/offline'); }
