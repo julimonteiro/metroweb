@@ -421,6 +421,34 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 @media (min-width: 1200px) { .grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } .card { width: 196px; } }
 @media (min-width: 1600px) { .card { width: 212px; } }
 
+/* ---------- roomy desktop: the artwork leads, and the colour follows it ---------- */
+@media (min-width: 900px) and (min-height: 521px) {
+  /* notices take one line */
+  .banner { padding: 8px 8px 8px 16px; margin-top: 6px; }
+  .banner b, .banner b + span { display: inline; font-size: 14px; }
+  .banner b + span { margin-left: 8px; }
+  .banner button { height: 32px; }
+
+  /* home: shelves of covers first, the list of suggestions after them */
+  .hstack { display: flex; flex-direction: column; }
+  .hstack > #hQuick { order: 1; }
+  .qgrid { gap: 14px; }
+  .qtile { height: 80px; }
+  .qtile img, .qtile .ph { width: 80px; height: 80px; }
+  .qtile span { font-size: 15px; }
+
+  /* playlist and album: big cover over a wash of its colour, edge to edge */
+  .head2 { gap: 28px; padding-top: 72px; padding-bottom: 20px; background: none;
+    border-image: linear-gradient(var(--glow), transparent) fill 0 / / 0 100vw; }
+  .head2 .cov { width: 260px; }
+  .head2 h1 { font-size: 52px; letter-spacing: -1.5px; }
+  .head2 .sub { font-size: 15px; margin-top: 8px; }
+
+  /* the rail and the player bar pick up the colour of the song */
+  #side { position: relative; z-index: 2; background: linear-gradient(color-mix(in srgb, var(--glow) 35%, var(--bg)), var(--bg)); transition: background .6s; }
+  #mini { background: color-mix(in srgb, var(--glow) 60%, var(--surface)); }
+}
+
 /* ---------- short landscape screens (phones turned sideways) ---------- */
 @media (max-height: 520px) and (orientation: landscape) and (max-width: 899px) {
   #fp .inner { max-width: none; display: grid; grid-template-columns: 38% 1fr; grid-template-rows: auto 1fr; column-gap: 24px; padding: calc(var(--sat) + 4px) 24px 8px; }

@@ -232,7 +232,7 @@ function route() {
   view.style.animation = 'none'; void view.offsetWidth; view.style.animation = '';
   content.scrollTo(0, 0);
   document.dispatchEvent(new Event('mw:route'));
-  const ctx = { t, params, id: m[1], alive: () => t === token, set: html => { if (t === token) view.innerHTML = html; } };
+  const ctx = { t, params, id: m[1], alive: () => t === token, set: html => { if (t === token) { view.innerHTML = html; tintHeader(); } } };
   Promise.resolve(fn(ctx)).then(() => { if (t === token && restore) content.scrollTo(0, restore); })
     .catch(e => { console.error(e); ctx.set(topBar('Error') + errorHTML(e.message)); });
 }
@@ -269,7 +269,7 @@ async function viewHome(c) {
   c.set(`<div class="top"><a class="search" href="#/search">${ic('search')}<span>Search songs, artists, albums…</span></a>${avatarBtn()}</div>
     <div id="banner">${bannerHTML()}</div><div id="wbanner">${wrappedBanner()}</div>
     <div class="greet"><h1>${greeting()}</h1></div><div id="hJump"></div>
-    <div id="hMixes"></div><div id="hQuick"></div><div id="hRecent"></div><div id="hLists"></div><div id="hBrowse">${section('Browse', skeletonCards(6))}</div>`);
+    <div class="hstack"><div id="hMixes"></div><div id="hQuick"></div><div id="hRecent"></div><div id="hLists"></div></div><div id="hBrowse">${section('Browse', skeletonCards(6))}</div>`);
   const own = playlists.filter(p => p.id !== 'liked' || p.count > 0);
   if (c.alive()) {
     const ul = own.map(p => ({ type: 'playlist', id: 'local:' + p.id, title: p.name, subtitle: `${p.count} song${p.count === 1 ? '' : 's'}`, thumb: p.thumb, local: p.id }));
@@ -450,7 +450,7 @@ async function viewArtist(c) {
 
 // ---------- album & YouTube playlists ----------
 function tracksHeader(o) {
-  return `<div class="head2">${backBtn()}
+  return `<div class="head2"${o.thumb ? ` data-art="${esc(o.thumb)}"` : ''}>${backBtn()}
     ${o.thumb ? `<img class="cov" src="${img(o.thumb)}" alt="">` : `<div class="cov ph${o.liked ? ' likedcov' : ''}">${ic(o.icon || 'music', o.liked ? 72 : 24)}</div>`}
     <div class="txt"><h1>${esc(o.title)}</h1><div class="sub">${o.sub || ''}</div></div></div>
     <div class="actions">${o.buttons}</div>`;
@@ -1481,6 +1481,12 @@ async function coverHSL(url) {
     c = toHSL(r / w, g / w, b / w); colorCache.set(url, c);
     return c;
   } catch { return null; }
+}
+// a list page takes the colour of its own cover, not of the song playing
+async function tintHeader() {
+  const h = $('.head2[data-art]'); if (!h) return;
+  const c = await coverHSL(h.dataset.art);
+  if (c && h.isConnected) h.style.setProperty('--glow', `hsl(${c[0]} ${Math.min(Math.max(c[1], .25), .75) * (isLight() ? 70 : 55)}% ${isLight() ? 88 : 28}%)`);
 }
 async function themeFrom(url) {
   const c = await coverHSL(url);
