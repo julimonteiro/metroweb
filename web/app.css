@@ -444,9 +444,16 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
   .head2 h1 { font-size: 52px; letter-spacing: -1.5px; }
   .head2 .sub { font-size: 15px; margin-top: 8px; }
 
-  /* the rail and the player bar pick up the colour of the song */
-  #side { position: relative; z-index: 2; background: linear-gradient(color-mix(in srgb, var(--glow) 35%, var(--bg)), var(--bg)); transition: background .6s; }
-  #mini { background: color-mix(in srgb, var(--glow) 60%, var(--surface)); }
+  /* one surface: a single soft wash of the song's colour runs behind the rail,
+     the page and the player, which floats over it like the other cards */
+  #app { background: linear-gradient(color-mix(in srgb, var(--glow) 45%, var(--bg)), var(--bg) 460px); transition: background .6s; }
+  #side { position: relative; z-index: 2; background: none; border-right: 0; }
+  /* the sticky search bar paints the same wash, so it does not show as a band */
+  .top { background: linear-gradient(color-mix(in srgb, var(--glow) 45%, var(--bg)), var(--bg) 460px); }
+  #mini { left: calc(var(--side-w) + 12px); right: 12px; bottom: 12px; border: 1px solid rgb(var(--ov) / .07); border-radius: 24px;
+    background: color-mix(in srgb, var(--glow) 30%, var(--high)); box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+  body.has-mini #content { padding-bottom: calc(var(--mini-h) + 40px); }
+  #snack { bottom: calc(var(--mini-h) + 32px); }
 }
 
 #hHero { display: none; }
