@@ -563,3 +563,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 @media (max-width: 599px) {
   .hscroll > .card:only-child, .hscroll > .card:first-child:nth-last-child(2), .hscroll > .card:first-child:nth-last-child(2) ~ .card { width: calc(50% - 7px); }
 }
+
+/* no connection: nothing to navigate to, only the saved songs */
+body.offline #nav, body.offline #side > :not(.logo) { display: none; }
+.offnote { color: var(--muted); padding: 0 4px; }

@@ -64,7 +64,9 @@ function snack(msg) {
 
 // ---------- network ----------
 async function api(path, opt) {
-  const r = await fetch(path, opt);
+  let r;
+  try { r = await fetch(path, opt); } catch (e) { checkNet(); throw e; }
+  if (r.status >= 502) checkNet();
   if (r.status === 401) { location.href = '/login'; throw new Error('Signed out'); }
   let data = null; try { data = await r.json(); } catch {}
   if (!r.ok) throw new Error((data && data.error) || `Request failed (${r.status})`);
@@ -213,6 +215,7 @@ function route() {
   closeSheet(); closeStory();
   let m, fn, name = 'home';
   for (const [re, n, f] of ROUTES) { if ((m = path.match(re))) { fn = f; name = n; break; } }
+  if (offlineMode) { m = []; fn = viewNoNet; name = 'offline'; }   // only what plays without a connection
   if (!fn) { go('/'); return; }
   routeName = name;
   if (TAB_OF[name]) lastTab = TAB_OF[name];
@@ -960,7 +963,43 @@ async function viewOffline(c) {
   bindActions(c);
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-window.addEventListener('offline', () => snack('You are offline. Songs saved for offline still play.'));
+// ---- no connection: one simple screen with the saved songs, until the server answers again
+let offlineMode = false, netCheck = null, netTimer = 0;
+async function serverReachable() {
+  if (!navigator.onLine) return false;
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 6000);
+  // HEAD goes past the service worker, so a stored copy cannot answer for the server
+  try { return (await fetch('/healthz', { method: 'HEAD', cache: 'no-store', signal: stop.signal })).status < 500; }
+  catch { return false; }
+  finally { clearTimeout(t); }
+}
+function checkNet() {
+  return netCheck || (netCheck = serverReachable().then(up => { netCheck = null; setOffline(!up); return up; }));
+}
+function setOffline(on) {
+  clearInterval(netTimer);
+  if (on) netTimer = setInterval(() => { if (!document.hidden) checkNet(); }, 15000);
+  if (on === offlineMode) return;
+  offlineMode = on;
+  document.body.classList.toggle('offline', on);
+  if (!on) { snack('Back online'); memo.clear(); loadLiked(); refreshPlaylists().catch(() => {}); loadJellyfin(); api('/api/account').then(a => { acc = a; paintAccount(); }).catch(() => {}); }
+  route();
+}
+async function viewNoNet(c) {
+  const tracks = Object.values(offTracks);
+  c.set(`<div class="top"><h1>Offline</h1><button class="btn tonal" data-act="retry">Try again</button></div>
+    <p class="offnote">No connection. These are the songs saved on this device.</p>` +
+    (tracks.length ? `<div class="actions"><button class="btn" data-act="play">${ic('play')}Play</button><button class="btn tonal" data-act="shuffle">${ic('shuf')}Shuffle</button></div>` +
+      songRows(tracks, reg('t', tracks, 'queue')) : emptyHTML('cloud', 'Nothing saved yet.<br>With a connection, use the Download button to keep songs here.')));
+  c.actions = async act => {
+    if (act !== 'retry') listAction(act, tracks, 'Offline songs', null);
+    else if (!await checkNet()) snack('Still no connection');
+  };
+  bindActions(c);
+}
+window.addEventListener('offline', () => setOffline(true));
+window.addEventListener('online', () => checkNet());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && offlineMode) checkNet(); });
 
 // ---- settings (playback)
 const switchRow = (id, title, sub, on) => `<button class="swrow" data-sw="${id}" role="switch" aria-checked="${on}"><span><b>${esc(title)}</b><i>${esc(sub)}</i></span><span class="sw${on ? ' on' : ''}"></span></button>`;
@@ -1834,11 +1873,11 @@ async function migrateLocalFavs() {
 }
 (async function boot() {
   paintStatic(); updateNow();
+  if (!navigator.onLine) { setOffline(true); return; }   // show the saved songs at once
   api('/api/account').then(a => { acc = a; paintAccount(); }).catch(() => {});
   await migrateLocalFavs();
   await Promise.all([loadLiked(), refreshPlaylists(), loadJellyfin()]);
   pollDl();
   if (cur()) themeFrom(cur().thumb);
-  if (!navigator.onLine && Object.keys(offTracks).length && !location.hash.startsWith('#/offline')) location.hash = '#/offline';
   route(); updateNow();
 })();
