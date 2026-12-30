@@ -444,6 +444,12 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
   .head2 h1 { font-size: 52px; letter-spacing: -1.5px; }
   .head2 .sub { font-size: 15px; margin-top: 8px; }
 
+  /* no sideways scrolling: cards fill the width and wrap. "Recently played" is
+     long, so it shows just what fits in one row. */
+  .hscroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px 14px; overflow: visible; scroll-snap-type: none; }
+  .hscroll > .card { width: auto; align-self: start; }
+  #hRecent .hscroll { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; padding-bottom: 0; }
+
   /* one surface: a single soft wash of the song's colour runs behind the rail,
      the page and the player, which floats over it like the other cards */
   #app { background: linear-gradient(color-mix(in srgb, var(--glow) 45%, var(--bg)), var(--bg) 460px); transition: background .6s; }
