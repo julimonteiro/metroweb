@@ -1792,16 +1792,34 @@ function setMode(m, quiet) {
   const fp = $('#fp'); fp.dataset.mode = m;
   $$('#fp .seg button').forEach(b => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-selected', b.dataset.mode === m); });
   $('#lyr').hidden = m !== 'lyrics'; $('#vidbox').hidden = m !== 'video';
+  if (m !== 'lyrics') $('#lyoff').hidden = true;
   if (m === 'lyrics' && cur()) loadLyrics(cur());
 }
 
+// Manual correction per song, for the times a lyric file was timed to another
+// release. Positive shows the lines earlier.
+function lyricOffset() { return store.get('mw.lyroff', {})[lyr.id] || 0; }
+function paintOffset() {
+  $('#lyoff').hidden = mode !== 'lyrics' || !lyr.synced;
+  const o = lyricOffset();
+  $('#lyZero').textContent = o ? `${o > 0 ? '+' : '−'}${Math.abs(o).toFixed(1)}s` : 'Sync';
+}
+function nudgeLyrics(step) {
+  const all = store.get('mw.lyroff', {}), v = step ? Math.round((lyricOffset() + step) * 10) / 10 : 0;
+  if (v) all[lyr.id] = v; else delete all[lyr.id];
+  store.set('mw.lyroff', all); userScrollUntil = 0; paintOffset(); syncLyrics(true);
+}
+$('#lyLater').onclick = () => nudgeLyrics(-0.5);
+$('#lyEarlier').onclick = () => nudgeLyrics(0.5);
+$('#lyZero').onclick = () => nudgeLyrics(0);
 async function loadLyrics(t) {
   const box = $('#lyr'); lyr = { id: t.id, lines: [], active: -1, synced: false };
+  paintOffset();
   box.innerHTML = '<div class="msg"><div style="width:30px;height:30px;border-radius:50%;border:4px solid var(--outline);border-top-color:var(--accent);animation:spin 1s linear infinite"></div></div>';
   let r = lyricsCache.get(t.id);
   if (!r) {
     try {
-      const q = new URLSearchParams({ title: t.title, artist: t.artist || '', album: t.album || '', duration: t.duration || '' });
+      const q = new URLSearchParams({ id: t.id, title: t.title, artist: t.artist || '', album: t.album || '', duration: t.duration || '' });
       r = await api('/api/lyrics?' + q); if (r.found) lyricsCache.set(t.id, r);
     } catch (e) {
       if (cur() && cur().id === t.id) { box.innerHTML = '<div class="msg">Could not load lyrics.<button class="btn tonal" id="lyRetry">Try again</button></div>'; $('#lyRetry').onclick = () => loadLyrics(t); }
@@ -1811,7 +1829,7 @@ async function loadLyrics(t) {
   if (!cur() || cur().id !== t.id || mode !== 'lyrics') return;
   if (!r.enabled) { box.innerHTML = '<div class="msg">Lyrics are turned off on this server.</div>'; return; }
   if (r.synced && r.synced.length) {
-    lyr.lines = r.synced; lyr.synced = true;
+    lyr.lines = r.synced; lyr.synced = true; paintOffset();
     box.innerHTML = r.synced.map((l, i) => `<p class="ln" data-i="${i}">${esc(l.text) || '♪'}</p>`).join('');
     syncLyrics(true);
   } else if (r.plain) {
@@ -1824,7 +1842,7 @@ async function loadLyrics(t) {
 // highlight the current line and keep it centred
 function syncLyrics(force) {
   if (mode !== 'lyrics' || !lyr.synced || !lyr.lines.length) return;
-  const t = audio.currentTime + 0.25, L = lyr.lines;
+  const t = audio.currentTime + 0.25 + lyricOffset(), L = lyr.lines;
   let lo = 0, hi = L.length - 1, a = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].t <= t) { a = m; lo = m + 1; } else hi = m - 1; }
   if (a === lyr.active && !force) return;
@@ -1837,7 +1855,7 @@ function syncLyrics(force) {
 }
 $('#lyr').addEventListener('click', e => {
   const ln = e.target.closest('.ln'); if (!ln || !lyr.lines[+ln.dataset.i]) return;
-  audio.currentTime = lyr.lines[+ln.dataset.i].t; userScrollUntil = 0; if (audio.paused) audio.play();
+  audio.currentTime = Math.max(0, lyr.lines[+ln.dataset.i].t - lyricOffset()); userScrollUntil = 0; if (audio.paused) audio.play();
 });
 ['wheel', 'touchmove'].forEach(ev => $('#lyr').addEventListener(ev, () => { userScrollUntil = Date.now() + 3500; }, { passive: true }));
 
@@ -1854,7 +1872,7 @@ async function clipFor(t) {
 function showVideoUI(on) {
   mode = on ? 'video' : mode;
   $('#fp').dataset.mode = on ? 'video' : mode;
-  $('#lyr').hidden = true; $('#vidbox').hidden = !on;
+  $('#lyr').hidden = true; $('#lyoff').hidden = true; $('#vidbox').hidden = !on;
   $$('#fp .seg button').forEach(b => { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-selected', b.dataset.mode === mode); });
 }
 function giveUpVideo(msg) {

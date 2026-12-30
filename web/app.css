@@ -281,6 +281,13 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 .lyr .ln.past { opacity: .4; }
 .lyr .ln.cur { opacity: 1; transform: scale(1.03); }
 .lyr .plain { white-space: pre-wrap; font-size: 18px; line-height: 1.6; color: var(--on); opacity: .9; padding-bottom: 40px; }
+#fp .stage { position: relative; }
+.lyoff { position: absolute; right: 0; bottom: 6px; display: flex; gap: 2px; padding: 2px; border-radius: 20px; background: var(--high); font-size: 13px; color: var(--muted); }
+.lyoff[hidden] { display: none; }
+/* the timing buttons get their own strip under the lines */
+#fp .stage:has(> .lyoff:not([hidden])) > .lyr { height: calc(100% - 48px); align-self: flex-start; }
+.lyoff button { min-width: 36px; height: 36px; padding: 0 8px; border-radius: 18px; font-variant-numeric: tabular-nums; }
+.lyoff button:hover { background: rgb(var(--ov) / .07); color: var(--on); }
 .lyr .tag { display: inline-block; font-size: 12px; color: var(--dim); margin-bottom: 12px; }
 .lyr .msg { display: grid; place-items: center; height: 100%; text-align: center; color: var(--muted); padding: 0 24px; gap: 10px; }
 #fp[data-mode="lyrics"] .cover, #fp[data-mode="video"] .cover { display: none; }

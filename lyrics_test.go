@@ -55,15 +55,15 @@ func TestLyricsServiceLookupAndCache(t *testing.T) {
 	defer srv.Close()
 	s := NewLyricsService(true)
 	s.base = srv.URL
-	res, err := s.Get(context.Background(), "One More Time (Radio Edit)", "Daft Punk, Romanthony", "Discovery", 321)
+	res, err := s.Get(context.Background(), "", "One More Time (Radio Edit)", "Daft Punk, Romanthony", "Discovery", 321)
 	if err != nil || !res.Found || len(res.Synced) != 2 || res.Synced[1].T != 14.2 {
 		t.Fatalf("lookup: %+v %v", res, err)
 	}
 	before := calls
-	if _, err := s.Get(context.Background(), "One More Time (Radio Edit)", "Daft Punk", "Discovery", 321); err != nil || calls != before {
+	if _, err := s.Get(context.Background(), "", "One More Time (Radio Edit)", "Daft Punk", "Discovery", 321); err != nil || calls != before {
 		t.Fatalf("second lookup must come from the cache (calls %d -> %d)", before, calls)
 	}
-	if miss, _ := s.Get(context.Background(), "Unknown Song", "Daft Punk", "", 200); miss.Found {
+	if miss, _ := s.Get(context.Background(), "", "Unknown Song", "Daft Punk", "", 200); miss.Found {
 		t.Fatal("nothing should be found for an unknown song")
 	}
 }
@@ -73,7 +73,7 @@ func TestLyricsDisabled(t *testing.T) {
 		t.Fatal("disabled service must be nil")
 	}
 	var s *LyricsService
-	if r, err := s.Get(context.Background(), "a", "b", "", 1); err != nil || r.Found {
+	if r, err := s.Get(context.Background(), "", "a", "b", "", 1); err != nil || r.Found {
 		t.Fatal("nil service must answer 'nothing found'")
 	}
 }
@@ -85,5 +85,70 @@ func TestClipAllowList(t *testing.T) {
 	allowClip("abcdefghijk")
 	if !clipAllowed("abcdefghijk") {
 		t.Fatal("vouched clip must be allowed")
+	}
+}
+
+func TestParseTimedLyrics(t *testing.T) {
+	var resp map[string]any
+	json.Unmarshal([]byte(`{"a":{"timedLyricsData":[
+		{"lyricLine":"Rules the nation","cueRange":{"startTimeMilliseconds":"4420"}},
+		{"lyricLine":"Television","cueRange":{"startTimeMilliseconds":"840"}},
+		{"lyricLine":"no time"}]}}`), &resp)
+	got := parseTimedLyrics(resp)
+	if len(got) != 2 || got[0] != (LyricLine{0.84, "Television"}) || got[1] != (LyricLine{4.42, "Rules the nation"}) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestLyricsPreferTimingOfThePlayedAudio(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/search" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte(`[{"artistName":"A","duration":200,"syncedLyrics":"[00:09.00] from lrclib"}]`))
+	}))
+	defer srv.Close()
+	s := NewLyricsService(true)
+	s.base = srv.URL
+	s.timed = func(_ context.Context, id string) ([]LyricLine, error) {
+		if id == "aaaaaaaaaaa" {
+			return []LyricLine{{1, "from youtube"}}, nil
+		}
+		return nil, nil
+	}
+	for id, want := range map[string]string{"aaaaaaaaaaa": "from youtube", "bbbbbbbbbbb": "from lrclib", "": "from lrclib"} {
+		got, err := s.Get(context.Background(), id, "Song", "A", "", 200)
+		if err != nil || len(got.Synced) != 1 || got.Synced[0].Text != want {
+			t.Fatalf("id %q: got %+v err %v, want %q", id, got, err, want)
+		}
+	}
+}
+
+func TestLyricsKeepSearchingWhenTheExactMatchHasNoTiming(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("track_name") {
+		case "Timed":
+			if r.URL.Path == "/api/get" {
+				w.Write([]byte(`{"artistName":"A","duration":223,"plainLyrics":"words"}`))
+			} else {
+				w.Write([]byte(`[{"artistName":"A","duration":223,"syncedLyrics":"[00:01.00] words"}]`))
+			}
+		default: // nobody has timing: the plain text is still better than nothing
+			if r.URL.Path == "/api/get" {
+				w.Write([]byte(`{"artistName":"A","duration":223,"plainLyrics":"words"}`))
+			} else {
+				w.Write([]byte(`[]`))
+			}
+		}
+	}))
+	defer srv.Close()
+	s := NewLyricsService(true)
+	s.base = srv.URL
+	if got, err := s.Get(context.Background(), "", "Timed", "A", "Album", 223); err != nil || len(got.Synced) != 1 {
+		t.Fatalf("want the timed version, got %+v %v", got, err)
+	}
+	if got, err := s.Get(context.Background(), "", "Plain", "A", "Album", 223); err != nil || got.Plain != "words" {
+		t.Fatalf("want the plain text, got %+v %v", got, err)
 	}
 }

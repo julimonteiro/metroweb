@@ -30,13 +30,15 @@ type Lyrics struct {
 	Instrumental bool        `json:"instrumental,omitempty"`
 }
 
-// LyricsService looks lyrics up on LRCLIB (https://lrclib.net), a free, open
-// lyrics database. Only the song title, artist, album and duration are sent.
+// LyricsService asks YouTube Music first, whose timing belongs to the very audio
+// being played, and falls back to LRCLIB (https://lrclib.net), a free, open
+// lyrics database that only gets the song title, artist, album and duration.
 type LyricsService struct {
 	base   string
 	client *http.Client
 	mu     sync.Mutex
 	cache  map[string]lyricsEntry
+	timed  func(ctx context.Context, videoID string) ([]LyricLine, error)
 }
 
 type lyricsEntry struct {
@@ -48,7 +50,7 @@ func NewLyricsService(enabled bool) *LyricsService {
 	if !enabled {
 		return nil
 	}
-	return &LyricsService{base: "https://lrclib.net", client: &http.Client{Timeout: 12 * time.Second}, cache: map[string]lyricsEntry{}}
+	return &LyricsService{base: "https://lrclib.net", client: &http.Client{Timeout: 12 * time.Second}, cache: map[string]lyricsEntry{}, timed: youtubeTimedLyrics}
 }
 
 type lrclibTrack struct {
@@ -77,18 +79,27 @@ func (s *LyricsService) fetch(ctx context.Context, path string, q url.Values, ou
 
 // Get returns lyrics for a song, preferring time-synced ones. Results (and
 // misses) are cached in memory.
-func (s *LyricsService) Get(ctx context.Context, title, artist, album string, durSec int) (Lyrics, error) {
+func (s *LyricsService) Get(ctx context.Context, id, title, artist, album string, durSec int) (Lyrics, error) {
 	if s == nil {
 		return Lyrics{}, nil
 	}
 	artist = strings.TrimSpace(strings.Split(artist, ",")[0])
-	key := fold(title) + "|" + fold(artist) + "|" + strconv.Itoa(durSec/3)
+	key := id + "|" + fold(title) + "|" + fold(artist) + "|" + strconv.Itoa(durSec/3)
 	s.mu.Lock()
 	if e, ok := s.cache[key]; ok && time.Since(e.at) < map[bool]time.Duration{true: 24 * time.Hour, false: time.Hour}[e.v.Found] {
 		s.mu.Unlock()
 		return e.v, nil
 	}
 	s.mu.Unlock()
+
+	if id != "" && s.timed != nil {
+		// any failure here just means using LRCLIB
+		if lines, err := s.timed(ctx, id); err == nil && len(lines) > 0 {
+			res := Lyrics{Enabled: true, Found: true, Synced: lines}
+			s.store(key, res)
+			return res, nil
+		}
+	}
 
 	best, err := s.find(ctx, title, artist, album, durSec)
 	if err != nil {
@@ -101,17 +112,78 @@ func (s *LyricsService) Get(ctx context.Context, title, artist, album string, du
 		res.Plain = strings.TrimSpace(best.PlainLyrics)
 		res.Found = len(res.Synced) > 0 || res.Plain != "" || best.Instrumental
 	}
+	s.store(key, res)
+	return res, nil
+}
+
+func (s *LyricsService) store(key string, res Lyrics) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if len(s.cache) > 500 {
 		s.cache = map[string]lyricsEntry{}
 	}
 	s.cache[key] = lyricsEntry{res, time.Now()}
-	s.mu.Unlock()
-	return res, nil
+}
+
+// youtubeTimedLyrics returns the line timing YouTube Music shows in its own
+// app for this video, or nothing when it has none.
+func youtubeTimedLyrics(ctx context.Context, videoID string) ([]LyricLine, error) {
+	next, err := innertube(ctx, webRemix, "next", map[string]any{"videoId": videoID, "isAudioOnly": true})
+	if err != nil {
+		return nil, err
+	}
+	var endpoints []map[string]any
+	findAll(next, "browseEndpoint", &endpoints)
+	for _, e := range endpoints {
+		if browseID := str(e, "browseId"); strings.HasPrefix(browseID, "MPLY") {
+			resp, err := innertube(ctx, androidMusic, "browse", map[string]any{"browseId": browseID})
+			if err != nil {
+				return nil, err
+			}
+			return parseTimedLyrics(resp), nil
+		}
+	}
+	return nil, nil
+}
+
+func parseTimedLyrics(v any) []LyricLine {
+	var out []LyricLine
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if rows, ok := x["timedLyricsData"].([]any); ok {
+				for _, r := range rows {
+					ms, err := strconv.Atoi(str(r, "cueRange", "startTimeMilliseconds"))
+					if err != nil {
+						continue
+					}
+					text := strings.TrimSpace(str(r, "lyricLine"))
+					if text == "♪" {
+						text = ""
+					}
+					out = append(out, LyricLine{T: float64(ms) / 1000, Text: text})
+				}
+				return
+			}
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		}
+	}
+	walk(v)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].T < out[j].T })
+	return out
 }
 
 func (s *LyricsService) find(ctx context.Context, title, artist, album string, durSec int) (*lrclibTrack, error) {
-	// 1) exact lookup (best quality when title/album/duration match)
+	// 1) exact lookup (best quality when title/album/duration match). Without
+	// timing it is only kept in case the search has nothing better.
+	var plain *lrclibTrack
 	if durSec > 0 && album != "" {
 		var t lrclibTrack
 		code, err := s.fetch(ctx, "/api/get", url.Values{"artist_name": {artist}, "track_name": {title}, "album_name": {album}, "duration": {strconv.Itoa(durSec)}}, &t)
@@ -119,7 +191,10 @@ func (s *LyricsService) find(ctx context.Context, title, artist, album string, d
 			return nil, err
 		}
 		if code == 200 && (t.SyncedLyrics != "" || t.PlainLyrics != "" || t.Instrumental) {
-			return &t, nil
+			if t.SyncedLyrics != "" || t.Instrumental {
+				return &t, nil
+			}
+			plain = &t
 		}
 	}
 	// 2) search by cleaned title ("One More Time (Radio Edit)" -> "One More Time")
@@ -132,11 +207,11 @@ func (s *LyricsService) find(ctx context.Context, title, artist, album string, d
 		if code != 200 {
 			continue
 		}
-		if t := pickLyrics(list, artist, durSec); t != nil {
+		if t := pickLyrics(list, artist, durSec); t != nil && (t.SyncedLyrics != "" || plain == nil) {
 			return t, nil
 		}
 	}
-	return nil, nil
+	return plain, nil
 }
 
 func uniqueStrings(v ...string) []string {
@@ -240,7 +315,11 @@ func lyricsHandler(svc *LyricsService) http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		res, err := svc.Get(ctx, title, artist, strings.TrimSpace(q.Get("album")), durationFromParam(q.Get("duration")))
+		id := q.Get("id")
+		if !videoIDRe.MatchString(id) {
+			id = ""
+		}
+		res, err := svc.Get(ctx, id, title, artist, strings.TrimSpace(q.Get("album")), durationFromParam(q.Get("duration")))
 		if err != nil {
 			apiErr(w, 502, fmt.Sprintf("lyrics lookup failed: %v", err))
 			return

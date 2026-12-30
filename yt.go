@@ -40,6 +40,16 @@ var webRemix = clientCfg{
 	Host:       "https://music.youtube.com",
 }
 
+// androidMusic is the client that gets lyrics with their timing.
+var androidMusic = clientCfg{
+	Name:       "ANDROID_MUSIC",
+	Version:    "7.21.50",
+	HeaderName: "21",
+	UserAgent:  "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 11) gzip",
+	Extra:      map[string]any{"androidSdkVersion": 30},
+	Host:       "https://music.youtube.com",
+}
+
 // Clients tried in order to resolve a stream. These return plain
 // (non-ciphered) URLs, so no player JS has to be executed.
 var streamClients = []clientCfg{
