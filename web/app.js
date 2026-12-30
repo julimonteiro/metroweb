@@ -1472,7 +1472,7 @@ function updateNow() {
   const lbl = st === 'owned' ? 'In Jellyfin' : st === 'done' ? 'In library' : st === 'busy' ? 'Downloading…' : st === 'err' ? 'Retry' : 'To server';
   $('#fpDl').innerHTML = ic(dlIcon, 20) + lbl;
   const off = t && offTracks[t.id];
-  $('#fpOff').innerHTML = ic(off ? 'check' : 'cloud', 20) + (off ? 'Downloaded' : 'Download'); $('#fpOff').className = off ? 'done' : ''; $('#fpDl').className = have ? 'done' : '';
+  $('#fpOff').innerHTML = ic(off ? 'check' : 'cloud', 20) + (off ? 'Downloaded' : 'Download'); $('#fpOff').className = off ? 'done' : ''; $('#fpOff').setAttribute('aria-label', off ? 'Remove download' : 'Download'); $('#fpDl').className = have ? 'done' : '';
   $('#dDl').innerHTML = ic(dlIcon); $('#dDl').style.color = have ? 'var(--ok)' : st === 'err' ? 'var(--err)' : '';
   for (const sel of ['#shuf', '#dShuf']) { $(sel).innerHTML = ic('shuf'); $(sel).classList.toggle('on', shuffle); $(sel).style.color = shuffle ? 'var(--accent)' : ''; }
   for (const sel of ['#rep', '#dRep']) { $(sel).innerHTML = ic(repeat === 2 ? 'rep1' : 'rep'); $(sel).classList.toggle('on', repeat > 0); $(sel).style.color = repeat ? 'var(--accent)' : ''; }
@@ -1784,7 +1784,7 @@ function showVideoUI(on) {
 function giveUpVideo(msg) {
   stopVideo(); mode = 'song'; setMode('song', true); if (msg) snack(msg);
 }
-async function enterVideo() {
+async function enterVideo(retried) {
   const t = cur(); if (!t) return;
   const token = ++clipToken;
   showVideoUI(true);                                   // switch the view at once; audio is not touched
@@ -1798,12 +1798,25 @@ async function enterVideo() {
   const loaded = new Promise((res, rej) => { v.addEventListener('loadeddata', res, { once: true }); v.addEventListener('error', () => rej(new Error('video')), { once: true }); });
   v.src = `/api/clip/${vid}`; v.load();
   const offset = api(`/api/clip/offset?song=${t.id}&clip=${vid}`).catch(() => ({ offset: 0, confidence: 0 }));
-  try { await loaded; } catch { if (token === clipToken) giveUpVideo('The video could not be played'); return; }
+  try { await loaded; }
+  catch {
+    if (token !== clipToken) return;
+    // the server forgets which clips it vouched for when it restarts: ask again, once
+    clipCache.delete(t.id);
+    if (retried) giveUpVideo('The video could not be played'); else enterVideo(true);
+    return;
+  }
+  if (token !== clipToken || !clip) return;
+  // show it at once; the exact alignment takes longer and is applied when it arrives
+  clip.ready = true;
+  placeVideo(true);
+  $('#vspin').hidden = true;
+  const reveal = () => { if (token === clipToken) $('#vidbox').classList.add('live'); };   // fade in over the cover
+  if (audio.paused) v.addEventListener('playing', reveal, { once: true }); else reveal();  // a paused clip is often a black frame
   const off = await offset;
   if (token !== clipToken || !clip) return;
-  clip.offset = off.offset || 0; clip.ready = true;
+  clip.offset = off.offset || 0;
   placeVideo(true);
-  $('#vspin').hidden = true; $('#vidbox').classList.add('live');   // fade in over the cover
 }
 // where the video should be for the song's current position
 function placeVideo(force) {
@@ -1880,7 +1893,7 @@ function paintStatic() {
   $('#miniNext').innerHTML = ic('next'); $('#dPrev').innerHTML = ic('prev'); $('#dNext').innerHTML = ic('next');
   $('#prev').innerHTML = ic('prev', 34); $('#next').innerHTML = ic('next', 34);
   $('#dExpand').innerHTML = ic('expand'); $('#dSleep').innerHTML = ic('moon'); $('#dQueue').innerHTML = ic('queue');
-  $('#fpQueue').innerHTML = ic('queue', 20) + 'Queue'; $('#fpOff').innerHTML = ic('cloud', 20) + 'Download'; $('#fpPl').innerHTML = ic('lib', 20) + 'Playlist';
+  $('#fpQueue').innerHTML = ic('queue', 20) + 'Queue'; $('#fpQueue').setAttribute('aria-label', 'Queue'); $('#fpOff').innerHTML = ic('cloud', 20) + 'Download'; $('#fpPl').innerHTML = ic('lib', 20) + 'Playlist';
 }
 async function migrateLocalFavs() {
   const old = store.get('mw.favs', null);

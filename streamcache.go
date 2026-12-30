@@ -112,6 +112,10 @@ func fetchToCache(ctx context.Context, id, pref string) error {
 		"-o", filepath.Join(streamCacheDir, id+"."+pref+".%(ext)s"),
 		"https://music.youtube.com/watch?v="+id)
 	out, err := ytdlpCommand(ctx, args...).CombinedOutput()
+	if err != nil && ctx.Err() == nil {
+		// YouTube sometimes refuses the default client's links (403): ask as the other player
+		out, err = ytdlpCommand(ctx, append([]string{"--extractor-args", fastClient}, args...)...).CombinedOutput()
+	}
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if i := strings.LastIndex(msg, "\n"); i >= 0 {
