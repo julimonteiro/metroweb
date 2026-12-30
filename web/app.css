@@ -123,6 +123,7 @@ button.a.link:hover { text-decoration: underline; color: var(--on); }
 .card.round .ct, .card.round .cs { text-align: center; }
 .ph { display: grid; place-items: center; background: var(--high); color: var(--dim); }
 .ph svg { width: 40%; height: 40%; }
+.card .img.ph { display: grid; }
 
 /* detail headers */
 .hero { position: relative; margin: 0 calc(var(--pad) * -1); min-height: 280px; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--pad) 12px; overflow: hidden; }
@@ -588,15 +589,18 @@ body.offline #nav, body.offline #side > :not(.logo) { display: none; }
   #fp .titles .t { font-size: 22px; }
 }
 
-/* Phone player, upright or sideways: the song, the transport and two quiet icons.
+/* Full player, every screen: the song, the transport and two quiet icons.
    Everything else (server copy, playlist) is in the ⋮ menu. */
-@media (max-width: 899px), (max-height: 520px) and (orientation: landscape) {
-  #fp .panel { background: none; border: 0; padding: 0 8px; margin: 0; }
-  #fp .upnext, #fp #fpDl, #fp #fpPl { display: none; }
-  #fp .foot { display: flex; justify-content: space-between; margin-top: 10px; }
-  #fp .foot button { width: 48px; height: 44px; padding: 0; background: none; font-size: 0; color: var(--muted); }
-  #fp .foot button.done { color: var(--ok); }
-  #fp .foot svg { width: 24px; height: 24px; }
+#fp .panel { background: none; border: 0; padding: 0 8px; margin: 0; }
+#fp .upnext, #fp #fpDl, #fp #fpPl { display: none; }
+#fp .foot { display: flex; justify-content: space-between; margin-top: 10px; }
+#fp .foot button { width: 48px; height: 44px; padding: 0; background: none; font-size: 0; color: var(--muted); }
+#fp .foot button.done { color: var(--ok); }
+#fp .foot svg { width: 24px; height: 24px; }
+@media (min-width: 900px) and (min-height: 521px) {
+  #fp .titles .t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  #fp .foot button { flex: none; }
+  #fp .foot button:hover { background: rgb(var(--ov) / .07); color: var(--on); }
 }
 
 .plrow { justify-content: flex-start; }
